@@ -1,0 +1,31 @@
+import registry from '../../../config/environments.json' with { type: 'json' };
+/** The only module that reads server secrets. Each Supabase project owns its secrets. */
+export function serverConfig() {
+  const required = (name: string) => {
+    const value = Deno.env.get(name);
+    if (!value) throw new Error('server_not_configured');
+    return value;
+  };
+  const environment = required('APP_ENV');
+  if (!['local', 'development', 'production'].includes(environment)) throw new Error('server_not_configured');
+  const url = required('SUPABASE_URL');
+  if (environment === 'local') {
+    const hostname = new URL(url).hostname;
+    if (!['localhost', '127.0.0.1', 'kong', 'host.docker.internal'].includes(hostname) && !hostname.startsWith('supabase_kong_')) throw new Error('environment_mismatch');
+  } else {
+    const ref = registry[environment as 'development' | 'production'].projectRef;
+    if (!ref || registry.development.projectRef === registry.production.projectRef || url !== `https://${ref}.supabase.co`) throw new Error('environment_mismatch');
+  }
+  const provider = required('AI_PROVIDER');
+  if (!['fixture', 'openai'].includes(provider)) throw new Error('server_not_configured');
+  const fixture = provider === 'fixture';
+  if (fixture && environment !== 'local') throw new Error('fixture_not_allowed');
+  return {
+    environment, fixture,
+    url, anonKey: required('SUPABASE_ANON_KEY'), serviceKey: required('SUPABASE_SERVICE_ROLE_KEY'),
+    apiKey: fixture ? '' : required('AI_API_KEY'),
+    translationModel: fixture ? '' : required('AI_TRANSLATION_MODEL'),
+    ttsModel: fixture ? '' : required('AI_TTS_MODEL'),
+    voice: fixture ? '' : required('AI_TTS_VOICE'),
+  };
+}

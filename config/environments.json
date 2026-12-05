@@ -1,0 +1,4 @@
+{
+  "development": { "projectRef": "", "applicationId": "com.sayyourway.app.dev", "scheme": "sayyourway-dev" },
+  "production": { "projectRef": "", "applicationId": "com.sayyourway.app", "scheme": "sayyourway" }
+}

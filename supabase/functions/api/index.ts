@@ -1,0 +1,96 @@
+import { createClient } from '@supabase/supabase-js';
+import { serverConfig } from '../_shared/config.ts';
+import { translate, synthesize } from '../_shared/provider.ts';
+import { normalizeExpression } from '../../../packages/contracts/index.ts';
+import { projectStudy } from '../../../packages/domain/index.ts';
+
+const headers = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
+const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers });
+const uuid = (v: unknown) => {
+  if (typeof v !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v)) throw new Error('invalid_request');
+  return v;
+};
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response(null, { headers });
+  if (req.method !== 'POST') return reply({ error: 'method_not_allowed' }, 405);
+  const requestId = crypto.randomUUID();
+  try {
+    const config = serverConfig();
+    const authorization = req.headers.get('Authorization') ?? '';
+    const userClient = createClient(config.url, config.anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
+    const { data: { user }, error: authError } = await userClient.auth.getUser();
+    if (authError || !user) return reply({ error: 'unauthorized' }, 401);
+    const raw = await req.text();
+    if (raw.length > 4096) return reply({ error: 'invalid_request' }, 400);
+    const body = JSON.parse(raw);
+    const admin = createClient(config.url, config.serviceKey, { auth: { persistSession: false } });
+    const { data: profile, error: profileError } = await userClient.from('profiles').select('*').single();
+    if (profileError || !profile) return reply({ error: 'onboarding_required' }, 409);
+
+    if (body.action === 'preview') {
+      const source = normalizeExpression(body.source);
+      const gate = await admin.rpc('allow_translation', { p_user: user.id });
+      if (gate.error?.message === 'quota_exhausted') return reply({ error: 'quota_exhausted' }, 409);
+      if (gate.error) throw new Error('server_unavailable');
+      if (!gate.data) return reply({ error: 'too_many_requests' }, 429);
+      const translated = await translate(config, source, profile.source_language, profile.target_language);
+      if ('clarification' in translated) return reply(translated);
+      const preview = await admin.from('translation_previews').insert({ user_id: user.id, source, answer: translated.answer, target_language: profile.target_language }).select('id,expires_at').single();
+      if (preview.error) throw new Error('server_unavailable');
+      return reply({ token: preview.data.id, source, answer: translated.answer, note: translated.note, expiresAt: preview.data.expires_at });
+    }
+    if (body.action === 'progress') {
+      const cardId = uuid(body.cardId);
+      const card = await userClient.from('card_variants').select('created_day').eq('id', cardId).single();
+      if (card.error) return reply({ error: 'card_not_found' }, 404);
+      // Page all events; the Data API's default row limit is not a history cutoff.
+      const events = [];
+      for (let offset = 0; ; offset += 1000) {
+        const page = await userClient.from('study_events').select('id,day,success,exposed').eq('card_id', cardId).order('created_at').order('id').range(offset, offset + 999);
+        if (page.error) throw new Error('server_unavailable');
+        events.push(...page.data);
+        if (page.data.length < 1000) break;
+      }
+      return reply(projectStudy({ createdDay: card.data.created_day }, events));
+    }
+    if (body.action === 'listen') {
+      const cardId = uuid(body.cardId);
+      const card = await userClient.from('card_variants').select('answer').eq('id', cardId).eq('target_language', profile.target_language).single();
+      if (card.error) return reply({ error: 'card_not_found' }, 404);
+      const exposed = await userClient.rpc('expose_answer', { p_card: cardId });
+      if (exposed.error) throw new Error('server_unavailable');
+      const lease = crypto.randomUUID();
+      const claim = await admin.rpc('claim_audio', { p_user: user.id, p_card: cardId, p_lease: lease });
+      if (claim.error) throw new Error('server_unavailable');
+      let path = claim.data.object_path;
+      if (!path && claim.data.lease_id !== lease) return reply({ pending: true }, 202);
+      if (!path) {
+        try {
+          const audio = await synthesize(config, card.data.answer);
+          path = `${user.id}/${cardId}/${lease}.mp3`;
+          const upload = await admin.storage.from('card-audio').upload(path, audio, { contentType: 'audio/mpeg', upsert: false });
+          if (upload.error) throw new Error('server_unavailable');
+          const completed = await admin.from('media_assets').update({ object_path: path }).eq('card_id', cardId).eq('lease_id', lease).select('card_id');
+          // A transport error can follow a committed UPDATE. Preserve the uploaded file.
+          if (completed.error) throw new Error('server_unavailable');
+          if (!completed.data?.length) {
+            await admin.storage.from('card-audio').remove([path]);
+            throw new Error('card_not_found');
+          }
+        } catch (error) {
+          await admin.from('media_assets').delete().eq('card_id', cardId).eq('lease_id', lease).is('object_path', null);
+          throw error;
+        }
+      }
+      const signed = await admin.storage.from('card-audio').createSignedUrl(path, 120);
+      if (signed.error) throw new Error('server_unavailable');
+      return reply({ url: signed.data.signedUrl });
+    }
+    return reply({ error: 'invalid_request' }, 400);
+  } catch (error) {
+    const code = error instanceof Error ? error.message : 'server_unavailable';
+    const exposed = ['invalid_request', 'invalid_expression', 'fixture_phrase_only', 'tts_not_configured', 'provider_unavailable', 'server_not_configured', 'invalid_translation'].includes(code) ? code : 'server_unavailable';
+    console.error(JSON.stringify({ requestId, error: exposed }));
+    return reply({ error: exposed, requestId }, exposed.startsWith('invalid_') ? 400 : 503);
+  }
+});
