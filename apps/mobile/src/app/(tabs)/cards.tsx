@@ -21,7 +21,7 @@ export default function Cards() {
     </View>
     {!!selected.length && <Button title={`${groupNames[group]} 연습하기`} onPress={() => router.push({ pathname: '/practice', params: { group } })} />}
     <TextInput accessibilityLabel="카드 검색" placeholder="내 표현 검색" placeholderTextColor={c.muted} value={query} onChangeText={setQuery} style={[styles.input, { minHeight: 52, color: c.ink, borderColor: c.border }]} />
-    {filtered.map(({ card, group: status, due }) => <Pressable key={card.id} accessibilityRole="button" onPress={() => router.push({ pathname: '/card/[id]', params: { id: card.id } })}><Panel><Label style={styles.subtitle}>{groupNames[status]}{due ? ' · 복습 필요' : ''}</Label><Label style={{ fontSize: 20, fontWeight: '600' }}>{card.source}</Label><Label style={styles.subtitle}>눌러서 연습하기 →</Label></Panel></Pressable>)}
+    {filtered.map(({ card, group: status, due }) => <Panel key={card.id}><Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/card/[id]', params: { id: card.id } })}><Label style={styles.subtitle}>{groupNames[status]}{due ? ' · 복습 필요' : ''}</Label><Label style={{ fontSize: 20, fontWeight: '600' }}>{card.source}</Label><Label style={styles.subtitle}>눌러서 연습하기 →</Label></Pressable><Button secondary title="카드 삭제" onPress={() => router.push({ pathname: "/delete-cards", params: { id: card.id } })} /></Panel>)}
     {!filtered.length && <Label style={styles.subtitle}>{query ? '일치하는 표현이 없어요.' : cards.length ? '이 그룹에는 아직 카드가 없어요.' : '아직 저장된 표현이 없어요.'}</Label>}
   </Screen>;
 }

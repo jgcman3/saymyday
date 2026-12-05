@@ -27,6 +27,25 @@ Deno.serve(async req => {
     const { data: profile, error: profileError } = await userClient.from('profiles').select('*').single();
     if (profileError || !profile) return reply({ error: 'onboarding_required' }, 409);
 
+    async function cleanupAudio() {
+      const pending = await admin.from('audio_cleanup').select('object_path').eq('user_id', user!.id).lte('ready_at', new Date().toISOString()).limit(100);
+      if (pending.error || !pending.data.length) return;
+      const paths = pending.data.map(row => row.object_path);
+      const removed = await admin.storage.from('card-audio').remove(paths);
+      if (!removed.error) await admin.from('audio_cleanup').delete().in('object_path', paths);
+    }
+    // Failed physical cleanup remains durable and is retried on later API requests.
+    await cleanupAudio();
+    if (body.action === 'delete') {
+      if (body.all !== undefined && body.all !== true) return reply({ error: 'invalid_request' }, 400);
+      const all = body.all === true;
+      if (all && body.cardId !== undefined) return reply({ error: 'invalid_request' }, 400);
+      const deleted = await userClient.rpc('delete_cards', { p_request: uuid(body.requestId), p_card: all ? null : uuid(body.cardId), p_all: all });
+      if (deleted.error) throw new Error(deleted.error.message === 'invalid_request' ? 'invalid_request' : 'server_unavailable');
+      await cleanupAudio();
+      return reply({ deleted: deleted.data });
+    }
+
     if (body.action === 'preview') {
       const source = normalizeExpression(body.source);
       const gate = await admin.rpc('allow_translation', { p_user: user.id });
