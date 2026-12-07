@@ -70,7 +70,7 @@ export default function Entry() {
     </>}
     {!!(message || error) && <Label accessibilityRole="alert">{message || error}</Label>}
   </View></Screen>;
-  return <Screen><View style={{ flex: 1, justifyContent: 'center', gap: 24 }}><Label style={styles.subtitle}>SAY YOUR WAY</Label><Label style={[styles.title, { fontSize: 40, lineHeight: 48 }]}>내가 쓰는 표현으로,{"\n"}나답게 유창하게.</Label><Label style={styles.subtitle}>Your phrases. Your path to fluency.</Label>
+  return <Screen><View style={{ flex: 1, justifyContent: 'center', gap: 24 }}><Label style={styles.subtitle}>SAY MY DAY</Label><Label style={[styles.title, { fontSize: 40, lineHeight: 48 }]}>늘 쓰는 말부터,{"\n"}새로운 언어로.</Label><Label style={styles.subtitle}>Your everyday words. In a new language.</Label><Label style={styles.subtitle}>매일 하는 말을 배우고 싶은 언어로 바꾸고, 반복해서 연습하세요. 익숙한 표현부터 내 말로 만들어 갑니다.</Label>
     <Panel><Button disabled={busy || !configured} title="Google로 계속하기" onPress={() => void login('google')} />{Platform.OS === 'ios' && <Button secondary disabled={busy || !configured} title="Apple로 계속하기" onPress={() => void login('apple')} />}{!configured && <Label style={styles.subtitle}>개발 연결 설정이 필요합니다. README의 로컬 실행 절차를 확인해 주세요.</Label>}</Panel>
     {!session && localAccount && <Panel><Label style={styles.subtitle}>로컬 테스트 · 실제 번역이 아닌 고정 예시를 사용합니다.</Label><Button secondary disabled={busy} title="테스트 계정으로 시작" onPress={() => void loginLocal()} /></Panel>}
     {!!(message || error) && <Label accessibilityRole="alert">{message || error}</Label>}

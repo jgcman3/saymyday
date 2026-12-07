@@ -13,11 +13,11 @@ export default (): ExpoConfig => {
   const localTestAccount = environment === 'local' && existsSync(accountFile)
     ? JSON.parse(readFileSync(accountFile, 'utf8')) : undefined;
   return {
-    name: environment === 'production' ? 'SayYourWay' : `SayYourWay (${environment})`,
+    name: environment === 'production' ? 'SayMyDay' : `SayMyDay (${environment})`,
     slug: 'sayyourway', version: '0.1.0', scheme: target.scheme, orientation: 'portrait', userInterfaceStyle: 'automatic',
     ios: { bundleIdentifier: target.applicationId, supportsTablet: true },
     android: { package: target.applicationId },
-    plugins: ['expo-router', 'expo-secure-store', 'expo-web-browser', ['expo-audio', { microphonePermission: false, recordAudioAndroid: false }]],
+    plugins: ['expo-router', 'expo-secure-store', 'expo-web-browser', ['expo-audio', { microphonePermission: '말한 표현을 학습 카드로 만들기 위해 마이크를 사용합니다.', recordAudioAndroid: true }]],
     experiments: { typedRoutes: true },
     extra: { environment, supabaseUrl: url, supabaseKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '', scheme: target.scheme, ...(localTestAccount ? { localTestAccount } : {}) },
   };

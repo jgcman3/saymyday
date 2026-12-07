@@ -20,3 +20,5 @@
 운영 배포는 자동 실행하지 않는다. 먼저 개발 프로젝트에 migration·함수를 적용하고 통합 테스트 후 동일 Git revision을 운영에 승격한다. CI는 현재 로컬 테스트만 실행한다. 추후 배포 워크플로를 추가할 때 GitHub protected environment에서 승인하고, 각 작업은 명시적 `--project-ref`를 사용한다. Supabase 관리 토큰은 CI 배포 인증용이며 런타임 API 키와 분리한다. 운영 SQL을 로컬/개발로 복사해 테스트하지 않는다.
 
 클라우드 설정 완료 시 확인: 서로 다른 Auth 사용자 풀, provider별 callback URL, 개인 정보 없는 개발 테스트 데이터, 개발 앱의 운영 URL 거부, 운영 fixture 거부, 키 교체 후 함수 재실행, 환경별 비용 알림. 실제 키 값은 문서나 대화에 붙이지 않는다.
+
+카드 생성 음성 인식은 동일한 서버 AI 키를 사용한다. `AI_TRANSCRIPTION_MODEL`은 선택 설정이며 기본값은 `gpt-4o-mini-transcribe`다. 로컬 예시 파일에 명시되어 있고 개발·운영에서는 각 프로젝트 Secrets에서 관리한다. `fixture` 모드는 가짜 음성 인식 결과를 만들지 않고 미설정 상태를 반환한다. 원본 녹음은 서버 DB/Storage에 저장하지 않고 인식 요청에만 전달한다.

@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { serverConfig } from '../_shared/config.ts';
-import { translate, synthesize } from '../_shared/provider.ts';
+import { translate, synthesize, transcribe } from '../_shared/provider.ts';
+import { readAudioUpload } from '../_shared/audio-upload.ts';
 import { normalizeExpression } from '../../../packages/contracts/index.ts';
 import { projectStudy } from '../../../packages/domain/index.ts';
 
@@ -20,12 +21,21 @@ Deno.serve(async req => {
     const userClient = createClient(config.url, config.anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
     const { data: { user }, error: authError } = await userClient.auth.getUser();
     if (authError || !user) return reply({ error: 'unauthorized' }, 401);
-    const raw = await req.text();
-    if (raw.length > 4096) return reply({ error: 'invalid_request' }, 400);
-    const body = JSON.parse(raw);
     const admin = createClient(config.url, config.serviceKey, { auth: { persistSession: false } });
     const { data: profile, error: profileError } = await userClient.from('profiles').select('*').single();
     if (profileError || !profile) return reply({ error: 'onboarding_required' }, 409);
+
+    if (req.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
+      const gate = await admin.rpc('allow_translation', { p_user: user.id });
+      if (gate.error?.message === 'quota_exhausted') return reply({ error: 'quota_exhausted' }, 409);
+      if (gate.error) throw new Error('server_unavailable');
+      if (!gate.data) return reply({ error: 'too_many_requests' }, 429);
+      const { audio } = await readAudioUpload(req);
+      return reply({ source: await transcribe(config, audio, profile.source_language) });
+    }
+    const raw = await req.text();
+    if (raw.length > 4096) return reply({ error: 'invalid_request' }, 400);
+    const body = JSON.parse(raw);
 
     async function cleanupAudio() {
       const pending = await admin.from('audio_cleanup').select('object_path').eq('user_id', user!.id).lte('ready_at', new Date().toISOString()).limit(100);
@@ -108,7 +118,7 @@ Deno.serve(async req => {
     return reply({ error: 'invalid_request' }, 400);
   } catch (error) {
     const code = error instanceof Error ? error.message : 'server_unavailable';
-    const exposed = ['invalid_request', 'invalid_expression', 'fixture_phrase_only', 'tts_not_configured', 'provider_unavailable', 'server_not_configured', 'invalid_translation'].includes(code) ? code : 'server_unavailable';
+    const exposed = ['invalid_request', 'invalid_expression', 'invalid_audio', 'speech_not_recognized', 'stt_not_configured', 'fixture_phrase_only', 'tts_not_configured', 'provider_unavailable', 'server_not_configured', 'invalid_translation'].includes(code) ? code : 'server_unavailable';
     console.error(JSON.stringify({ requestId, error: exposed }));
     return reply({ error: exposed, requestId }, exposed.startsWith('invalid_') ? 400 : 503);
   }

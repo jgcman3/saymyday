@@ -19,7 +19,7 @@ export const supabase = createClient(extra.supabaseUrl ?? 'http://127.0.0.1:5632
 if (Platform.OS !== 'web') {
   AppState.addEventListener('change', state => state === 'active' ? supabase.auth.startAutoRefresh() : supabase.auth.stopAutoRefresh());
 }
-export async function api<T>(body: Record<string, unknown>): Promise<T> {
+export async function api<T>(body: Record<string, unknown> | FormData): Promise<T> {
   const { data, error } = await supabase.functions.invoke('api', { body });
   if (error) {
     const response = 'context' in error ? error.context : null;

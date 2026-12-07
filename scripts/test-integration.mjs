@@ -24,6 +24,19 @@ try {
     clients.push(client);
   }
   const [one, two] = clients;
+  const recording = () => {
+    const body = new FormData();
+    body.set('audio', new Blob([new Uint8Array(128)], { type: 'audio/webm' }), 'speech.webm');
+    body.set('durationMs', '1500');
+    return body;
+  };
+  const anonymousRecording = await fetch(`${env.API_URL}/functions/v1/api`, { method: 'POST', body: recording(), headers: { apikey: env.ANON_KEY } });
+  assert.equal(anonymousRecording.status, 401);
+  const fixtureRecording = await one.functions.invoke('api', { body: recording() });
+  assert.equal(fixtureRecording.error?.context?.status, 503);
+  assert.equal((await fixtureRecording.error.context.json()).error, 'stt_not_configured');
+  assert.equal((await one.from('card_variants').select('*')).data.length, 0);
+  assert.equal((await one.from('profiles').select('signup_remaining').single()).data.signup_remaining, 30);
   const preview = await one.functions.invoke('api', { body: { action: 'preview', source: '커피 한 잔 주세요.' } });
   assert.ifError(preview.error); assert.equal(preview.data.answer, 'Could I have a coffee, please?');
   const request = crypto.randomUUID();
@@ -51,6 +64,8 @@ try {
   assert.equal(p.signup_remaining, 0); assert.ok(p.exhausted_day);
   const blocked = await one.functions.invoke('api', { body: { action: 'preview', source: '커피 한 잔 주세요.' } });
   assert.equal(blocked.error?.context?.status, 409);
+  const blockedRecording = await one.functions.invoke('api', { body: recording() });
+  assert.equal(blockedRecording.error?.context?.status, 409);
   const yesterday = new Date(`${p.exhausted_day}T00:00:00Z`); yesterday.setUTCDate(yesterday.getUTCDate() - 1);
   assert.ifError((await admin.from('profiles').update({ exhausted_day: yesterday.toISOString().slice(0, 10) }).eq('id', users[0])).error);
   const daily = await admin.from('translation_previews').insert(Array.from({ length: 12 }, (_, i) => ({ user_id: users[0], source: `다음날 ${i}`, answer: `Tomorrow ${i}`, target_language: 'en' }))).select('id');

@@ -1,6 +1,10 @@
-# SayYourWay
+# SayMyDay
 
-Your phrases. Your path to fluency.
+늘 쓰는 말부터, 새로운 언어로.
+
+Your everyday words. In a new language.
+
+매일 하는 말을 배우고 싶은 언어로 바꾸고, 반복해서 연습하세요. 익숙한 표현부터 내 말로 만들어 갑니다.
 
 React Native · Expo SDK 58 · TypeScript 앱과 Supabase Auth/PostgreSQL/Storage/Edge Functions(Deno)를 사용하는 첫 개발 단위다. Node.js는 개발 도구에만 사용한다.
 
@@ -63,3 +67,5 @@ npm run test:integration  # functions:serve를 먼저 실행
 가입 설정은 내 언어 선택 → 학습 언어 선택의 두 화면으로 진행한다. 내 언어를 누르면 다음 화면으로 이동하며, 학습 언어를 누르면 바로 저장하고 홈으로 이동한다. 다음·시작 버튼은 두지 않고 이전 버튼만 제공한다. 처음부터 다시 체험하려면 로그아웃 후 `node scripts/create-local-account.mjs --new`로 새 테스트 계정을 만들고 `npm run web --workspace @sayyourway/mobile -- --clear`로 다시 실행한다. 이전 테스트 계정과 데이터는 삭제하지 않는다.
 
 카드 삭제는 원문에 연결된 모든 언어와 평가 상세를 삭제한다. 일별 성과·언어별 최고 기억 수는 원문 없는 집계로 유지한다. 음성 삭제 실패는 `audio_cleanup`에 남기고 해당 계정의 이후 API 요청에서 재시도한다. 진행 중 생성 건은 지연 정리하며, 사용자가 돌아오지 않는 경우도 처리할 운영 정기 정리 작업은 배포 전에 연결해야 한다. 기존 발급 음성 URL은 최대 120초 유효할 수 있다.
+
+카드 생성은 마이크를 누르는 동안 최대 30초 녹음 → 손을 떼면 원문 인식 → 원문 확인/직접 수정 → 번역 확인 → 저장 순서다. 음성 인식 모델은 서버의 `AI_TRANSCRIPTION_MODEL`로 관리한다(기본 `gpt-4o-mini-transcribe`). 로컬 fixture는 실제 인식을 하지 않으며 미설정 안내를 표시한다. iOS/Android 마이크 권한 설정이 추가됐으므로 기존 개발 빌드는 다시 빌드해야 한다. 브라우저 녹음은 localhost 또는 HTTPS에서 지원된다.
