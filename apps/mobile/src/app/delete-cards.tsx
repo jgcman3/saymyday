@@ -29,11 +29,10 @@ export default function DeleteCards() {
       if (mounted.current) setBusy(false);
     }
   }
-  return <Screen>
+  return <Screen onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/cards')} backDisabled={busy}>
     <Label style={styles.title}>{deleteAll ? '모든 카드를 삭제할까요?' : '이 카드를 삭제할까요?'}</Label>
     <Panel><Label>{deleteAll ? '저장된 모든 문장과 연결된 학습 기록이 삭제돼요.' : card?.source ?? '선택한 카드'}</Label><Label style={styles.subtitle}>모든 연결 언어의 카드·학습 기록이 영구 삭제돼요. 과거 일별 성과·연속 학습·달성 목표는 유지돼요. 삭제한 카드는 복구할 수 없어요. 사용한 카드 생성 수량도 돌아오지 않아요.</Label></Panel>
     <Button title={busy ? '삭제 중…' : deleteAll ? '전체 영구 삭제' : '카드 영구 삭제'} disabled={busy} onPress={() => void remove()} />
-    <Button title="취소" secondary disabled={busy} onPress={() => router.back()} />
     {!!error && <Label accessibilityRole="alert">{error}</Label>}
   </Screen>;
 }

@@ -1,7 +1,7 @@
 import { projectStudy, type StudyEvent } from './index';
 export type CardGroup = 'new' | 'learning' | 'remembered';
 export type PracticeGroup = CardGroup | 'due' | 'all';
-export const groupNames: Record<PracticeGroup, string> = { all: '전체', new: '미학습', learning: '학습 중', remembered: '기억한 문장', due: '복습 필요' };
+export const groupNames: Record<PracticeGroup, string> = { all: '전체', new: '미학습', learning: '학습 중', remembered: '완벽한 내 문장', due: '복습 필요' };
 export function classifyCards<T extends { id: string; created_day: string }>(cards: readonly T[], events: readonly (StudyEvent & { card_id: string })[], today: string) {
   const byCard = new Map<string, StudyEvent[]>();
   for (const event of events) {
@@ -25,7 +25,7 @@ export function practiceQueue(items: readonly ClassifiedCard[], group: PracticeG
     return weakness(b) - weakness(a) || a.study.memoryDays.length - b.study.memoryDays.length || a.card.created_day.localeCompare(b.card.created_day) || a.card.id.localeCompare(b.card.id);
   }).map(item => item.card.id);
 }
-export function advanceQueue(queue: readonly string[], success: boolean): string[] {
-  if (!queue.length) return [];
-  return success ? queue.slice(1) : [...queue.slice(1), queue[0]];
+/** Every saved assessment advances; unknown cards return in a later session. */
+export function advanceQueue(queue: readonly string[]): string[] {
+  return queue.slice(1);
 }

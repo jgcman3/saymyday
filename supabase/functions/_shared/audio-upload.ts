@@ -22,5 +22,5 @@ export async function readAudioUpload(req: Request) {
   const duration = Number(data.get('durationMs'));
   const types = ['audio/webm', 'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/ogg', 'audio/wav', 'audio/mpeg'];
   if (!(audio instanceof File) || !audio.size || !types.includes(audio.type.split(';')[0]) || !Number.isFinite(duration) || duration < 300 || duration > 30_000) throw new Error('invalid_audio');
-  return { audio };
+  return { audio, action: data.get('action'), cardId: data.get('cardId') };
 }

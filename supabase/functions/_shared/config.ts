@@ -25,6 +25,7 @@ export function serverConfig() {
     url, anonKey: required('SUPABASE_ANON_KEY'), serviceKey: required('SUPABASE_SERVICE_ROLE_KEY'),
     apiKey: fixture ? '' : required('AI_API_KEY'),
     translationModel: fixture ? '' : required('AI_TRANSLATION_MODEL'),
+    speechModel: Deno.env.get('AI_SPEECH_MODEL') || 'gpt-4o-mini',
     transcriptionModel: Deno.env.get('AI_TRANSCRIPTION_MODEL') || 'gpt-4o-mini-transcribe',
     ttsModel: Deno.env.get('AI_TTS_MODEL') || '',
     voice: Deno.env.get('AI_TTS_VOICE') || '',

@@ -56,7 +56,7 @@ export default function Entry() {
     } catch { setMessage('설정을 저장하지 못했어요. 다시 시도해 주세요.'); }
     finally { setBusy(false); }
   }
-  if (session) return <Screen><View style={{ flex: 1, justifyContent: 'center', gap: 24 }}>
+  if (session) return <Screen onBack={step === 'target' ? () => { setMessage(''); setStep('source'); } : undefined} backDisabled={busy}><View style={{ flex: 1, justifyContent: 'center', gap: 24 }}>
     <Label style={styles.subtitle}>{step === 'source' ? '1 / 2' : '2 / 2'}</Label>
     {step === 'source' ? <>
       <Label style={styles.title}>내 언어를 선택해 주세요.</Label>
@@ -66,7 +66,6 @@ export default function Entry() {
       <Label style={styles.title}>어떤 언어를 배우고 싶나요?</Label>
       <Panel>{targetLanguages.filter(value => value !== source).map(value => <Button key={value} disabled={busy} secondary title={names[value]} onPress={() => void onboard(value)} />)}</Panel>
       {busy && <Label accessibilityRole="alert">시작하는 중…</Label>}
-      <Button secondary disabled={busy} title="이전" onPress={() => { setMessage(''); setStep('source'); }} />
     </>}
     {!!(message || error) && <Label accessibilityRole="alert">{message || error}</Label>}
   </View></Screen>;

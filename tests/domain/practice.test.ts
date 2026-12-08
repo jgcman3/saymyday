@@ -16,9 +16,12 @@ it('prioritizes overdue reviews and keeps group practice within its chosen group
   expect(practiceQueue(state, 'new')).toEqual(['new']);
   expect(practiceQueue(state, 'all')).toEqual(['learning', 'new', 'remembered']);
 });
-it('advances only after completion and requeues failures behind other cards', () => {
-  expect(advanceQueue(['a','b','c'], true)).toEqual(['b','c']);
-  expect(advanceQueue(['a','b','c'], false)).toEqual(['b','c','a']);
-  expect(advanceQueue(['a'], true)).toEqual([]);
-  expect(advanceQueue(['a'], false)).toEqual(['a']);
+it('removes every assessed card without requeueing and finishes after the last card', () => {
+  const original = ['a', 'b', 'c'];
+  const next = advanceQueue(original);
+  expect(next).toEqual(['b', 'c']);
+  expect(original).toEqual(['a', 'b', 'c']);
+  expect(advanceQueue(advanceQueue(next))).toEqual([]);
+  expect(advanceQueue(['a'])).toEqual([]);
+  expect(advanceQueue([])).toEqual([]);
 });

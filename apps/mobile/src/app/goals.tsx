@@ -21,7 +21,7 @@ export default function Goals() {
   const progress = goalProgress(remembered, peak);
   const streak = streakProgress(daily.map(day => day.day), today);
   const currentLevel = progress.goals.indexOf(progress.next) + 1;
-  return <Screen>
+  return <Screen onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/me')}>
     <View style={{ gap: 8 }}><Label style={{ color: c.muted, fontSize: 11, letterSpacing: 2, fontWeight: '700' }}>YOUR PATH TO FLUENCY</Label><Label style={styles.title}>내 말이 되는 여정</Label><Label style={{ color: c.muted, fontSize: 14 }}>하나씩 내 말로, 다음 스테이지로.</Label></View>
     <View style={map.hero}>
       <View style={map.heroTop}><View style={map.levelTag}><Label style={map.tagText}>LEVEL {currentLevel.toString().padStart(2, '0')}</Label></View><Label style={{ color: '#D3C8BA', fontSize: 12 }}>{progress.cleared.length}개 스테이지 클리어</Label></View>
@@ -35,7 +35,7 @@ export default function Goals() {
           <StageSymbol kind="star" color="#F2AD8D" /><Label style={{ color: '#FFF8F0', fontSize: 32, lineHeight: 42, fontWeight: '700' }}>{progress.next}<Label style={{ color: '#D3C8BA', fontSize: 13 }}> 문장</Label></Label>
         </View>
         <Label style={{ color: '#FFF8F0', fontSize: 20, fontWeight: '600' }}>{stageNames[currentLevel - 1] ?? '계속되는 나의 여정'}</Label>
-        <Label style={{ color: '#D3C8BA', fontSize: 13 }}>기억한 문장 {remembered} / {progress.next} · {progress.percentage}%</Label>
+        <Label style={{ color: '#D3C8BA', fontSize: 13 }}>완벽한 내 문장 {remembered} / {progress.next} · {progress.percentage}%</Label>
       </View>
       <Button icon="arrow" title="오늘의 여정 이어가기" onPress={() => cards.length ? router.push('/practice') : router.push('/create')} />
     </View>

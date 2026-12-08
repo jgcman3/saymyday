@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { completeOAuth } from '../../lib/oauth';
-import { Button, Label, Screen } from '../../components/ui';
+import { Label, Screen } from '../../components/ui';
 export default function Callback() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const started = useRef(false);
@@ -12,5 +12,5 @@ export default function Callback() {
     if (!code) return;
     void completeOAuth(code).then(() => router.replace('/')).catch(() => setFailed(true));
   }, [code]);
-  return <Screen><Label>{failed || !code ? '로그인을 완료하지 못했어요.' : '로그인 중…'}</Label>{(failed || !code) && <Button title="돌아가기" onPress={() => router.replace('/')} />}</Screen>;
+  return <Screen onBack={failed || !code ? () => router.replace('/') : undefined}><Label>{failed || !code ? '로그인을 완료하지 못했어요.' : '로그인 중…'}</Label></Screen>;
 }

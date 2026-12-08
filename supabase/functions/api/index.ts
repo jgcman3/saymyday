@@ -1,6 +1,7 @@
+import { speechKey } from '../_shared/speech-match.ts';
 import { createClient } from '@supabase/supabase-js';
 import { serverConfig } from '../_shared/config.ts';
-import { translate, synthesize, transcribe } from '../_shared/provider.ts';
+import { translate, synthesize, transcribe, judgeSpeech } from '../_shared/provider.ts';
 import { readAudioUpload } from '../_shared/audio-upload.ts';
 import { normalizeExpression } from '../../../packages/contracts/index.ts';
 import { projectStudy } from '../../../packages/domain/index.ts';
@@ -26,12 +27,31 @@ Deno.serve(async req => {
     if (profileError || !profile) return reply({ error: 'onboarding_required' }, 409);
 
     if (req.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
+      const upload = await readAudioUpload(req);
+      if (upload.action === 'speech') {
+        const cardId = uuid(upload.cardId);
+        const card = await userClient.from('card_variants').select('answer').eq('id', cardId).eq('target_language', profile.target_language).single();
+        if (card.error || !card.data) return reply({ error: 'card_not_found' }, 404);
+        try {
+          const spoken = await transcribe(config, upload.audio, profile.target_language, true);
+          const expression = speechKey(spoken);
+          const version = `v1:${config.speechModel}`;
+          if (expression && expression === speechKey(card.data.answer)) return reply({ result: 'success' });
+          const cached = await admin.from('speech_answers').select('card_id').eq('card_id', cardId).eq('version', version).eq('expression', expression).maybeSingle();
+          if (cached.data) return reply({ result: 'success' });
+          const result = await judgeSpeech(config, card.data.answer, spoken, profile.target_language);
+          // Cache errors must not change a valid result. Only accepted answers are reused.
+          if (result === 'success') await admin.from('speech_answers').upsert({ card_id: cardId, version, expression });
+          return reply({ result });
+        } catch {
+          return reply({ result: 'retry' });
+        }
+      }
       const gate = await admin.rpc('allow_translation', { p_user: user.id });
       if (gate.error?.message === 'quota_exhausted') return reply({ error: 'quota_exhausted' }, 409);
       if (gate.error) throw new Error('server_unavailable');
       if (!gate.data) return reply({ error: 'too_many_requests' }, 429);
-      const { audio } = await readAudioUpload(req);
-      return reply({ source: await transcribe(config, audio, profile.source_language) });
+      return reply({ source: await transcribe(config, upload.audio, profile.source_language) });
     }
     const raw = await req.text();
     if (raw.length > 4096) return reply({ error: 'invalid_request' }, 400);

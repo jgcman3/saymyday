@@ -1,0 +1,17 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(6);
+insert into auth.users(id,email) values ('99999999-1111-4111-8111-111111111111','review1@test.invalid'),('99999999-2222-4222-8222-222222222222','review2@test.invalid');
+insert into public.profiles(id,source_language,target_language,timezone) values ('99999999-1111-4111-8111-111111111111','ko','en','Asia/Seoul'),('99999999-2222-4222-8222-222222222222','ko','en','UTC');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','99999999-1111-4111-8111-111111111111',true);
+select is(public.complete_review('aaaaaaaa-1111-4111-8111-111111111111'),1,'first completed session');
+select is(public.complete_review('aaaaaaaa-1111-4111-8111-111111111111'),1,'reopening does not count twice');
+select is(public.complete_review('aaaaaaaa-2222-4222-8222-222222222222'),2,'next session increments');
+select throws_ok($$select * from public.review_sessions$$,'42501',null,'direct access is restricted');
+select set_config('request.jwt.claim.sub','99999999-2222-4222-8222-222222222222',true);
+select is(public.complete_review('aaaaaaaa-1111-4111-8111-111111111111'),1,'accounts count independently');
+reset role;
+select is((select day from public.review_sessions where user_id='99999999-1111-4111-8111-111111111111' and ordinal=1),(now() at time zone 'Asia/Seoul')::date,'uses profile timezone');
+select * from finish();
+rollback;

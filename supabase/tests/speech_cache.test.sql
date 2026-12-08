@@ -1,0 +1,10 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(3);
+select ok((select relrowsecurity from pg_class where oid='public.speech_answers'::regclass),'cache has RLS');
+set local role authenticated;
+select throws_ok($$select * from public.speech_answers$$,'42501',null,'clients cannot read accepted answers');
+select throws_ok($$insert into public.speech_answers(card_id,version,expression) values(gen_random_uuid(),'v1','fake')$$,'42501',null,'clients cannot poison accepted answers');
+reset role;
+select * from finish();
+rollback;
