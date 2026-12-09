@@ -1,48 +1,71 @@
 import { useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, type IconName } from '../../components/icon';
+import { Icon } from '../../components/icon';
+import { LaunchScreen } from '../../components/launch-screen';
 import { Redirect, router, Tabs, usePathname } from 'expo-router';
+import { requestCreationRecording } from '../../lib/creation-input';
 import { useApp } from '../../lib/state';
-import { Label, ScreenBottomInset, usePalette } from '../../components/ui';
+import { ScreenBottomInset, usePalette } from '../../components/ui';
 
 const destinations = [
   { title: '홈', path: '/home', icon: 'home' },
-  { title: '내 카드', path: '/cards', icon: 'cards' },
+  { title: '내 문장', path: '/cards', icon: 'cards' },
   { title: '오늘 한 말 추가', path: '/create', icon: 'plus' },
   { title: '마이', path: '/me', icon: 'user' },
 ] as const;
 
+const triggerSize = 56;
+const optionSize = 48;
+const arcRadius = 116;
+const arcCenter = arcRadius + optionSize / 2;
+const arcExtent = arcCenter + triggerSize / 2;
+
 export default function TabLayout() {
-  const { session, profile } = useApp();
+  const { session, profile, ready } = useApp();
   const c = usePalette(); const insets = useSafeAreaInsets();
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const bottom = Math.max(16, insets.bottom + 8);
   const right = Math.max(20, insets.right + 12);
+  if (!ready) return <LaunchScreen />;
   if (!session || !profile) return <Redirect href="/" />;
   function toggleButton(expanded: boolean) {
-    return <Pressable accessibilityRole="button" accessibilityLabel={expanded ? '메뉴 닫기' : '메뉴 열기'} accessibilityState={{ expanded }} onPress={() => setOpen(!expanded)} style={({ pressed }) => ({ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: c.ink, opacity: pressed ? 0.8 : 1, borderWidth: 1, borderColor: c.border })}>
+    return <Pressable accessibilityRole="button" accessibilityLabel={expanded ? '메뉴 닫기' : '메뉴 열기'} aria-expanded={expanded} onPress={() => setOpen(!expanded)} style={({ pressed }) => ({ width: triggerSize, height: triggerSize, borderRadius: triggerSize / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: c.ink, opacity: pressed ? 0.8 : 1, borderWidth: 1, borderColor: c.border })}>
       <Icon name={expanded ? 'cross' : 'menu'} color={c.background} size={24} />
     </Pressable>;
   }
   return <ScreenBottomInset.Provider value={bottom + 72}><View style={{ flex: 1, backgroundColor: c.background }}>
     <Tabs tabBar={() => null} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.background } }}>
       <Tabs.Screen name="home" options={{ title: '홈' }} />
-      <Tabs.Screen name="cards" options={{ title: '내 카드' }} />
+      <Tabs.Screen name="cards" options={{ title: '내 문장' }} />
       <Tabs.Screen name="me" options={{ title: '마이' }} />
     </Tabs>
     <View style={{ position: 'absolute', right, bottom }}>{toggleButton(false)}</View>
     <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
       <View style={{ flex: 1 }} accessibilityViewIsModal onAccessibilityEscape={() => setOpen(false)}>
         <Pressable accessibilityRole="button" accessibilityLabel="메뉴 닫기" onPress={() => setOpen(false)} style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.18)' }} />
-        <View style={{ position: 'absolute', right, bottom, alignItems: 'flex-end', gap: 12 }}>
-          <View style={{ width: 180, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, borderRadius: 20, padding: 8 }}>
-            {destinations.map(item => <Pressable key={item.path} accessibilityRole="button" accessibilityState={{ selected: path === item.path }} onPress={() => { setOpen(false); router.navigate(item.path); }} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 14, borderRadius: 12, backgroundColor: path === item.path ? c.background : 'transparent', opacity: pressed ? 0.6 : 1 })}>
-              <Icon name={item.icon as IconName} color={c.ink} size={20} /><Label style={{ fontSize: 15, fontWeight: path === item.path ? '600' : '400' }}>{item.title}</Label>
-            </Pressable>)}
+        <View pointerEvents="box-none" style={{ position: 'absolute', right, bottom, width: arcExtent, height: arcExtent }}>
+          <View pointerEvents="none" style={{ position: 'absolute', top: arcCenter - arcRadius, left: arcCenter - arcRadius,
+            width: arcRadius, height: arcRadius, overflow: 'hidden' }}>
+            <View style={{ width: arcRadius * 2, height: arcRadius * 2, borderRadius: arcRadius, borderWidth: 1.5, borderColor: c.muted, opacity: 0.65 }} />
           </View>
-          {toggleButton(true)}
+          {destinations.map((item, index) => {
+            const angle = index * Math.PI / (2 * (destinations.length - 1));
+            const selected = path === item.path;
+            const left = arcCenter - arcRadius * Math.cos(angle) - optionSize / 2;
+            const top = arcCenter - arcRadius * Math.sin(angle) - optionSize / 2;
+            return <Pressable key={item.path} accessibilityRole="button" accessibilityLabel={item.title} aria-selected={selected} onPress={() => {
+              setOpen(false);
+              if (item.path === '/create') requestCreationRecording();
+              router.navigate(item.path);
+            }} style={({ pressed }) => ({ position: 'absolute', left, top, width: optionSize, height: optionSize, borderRadius: optionSize / 2,
+              borderWidth: 1, borderColor: selected ? c.ink : c.border, backgroundColor: selected ? c.ink : c.card,
+              alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}>
+              <Icon name={item.icon} color={selected ? c.background : c.ink} size={22} />
+            </Pressable>;
+          })}
+          <View style={{ position: 'absolute', right: 0, bottom: 0 }}>{toggleButton(true)}</View>
         </View>
       </View>
     </Modal>

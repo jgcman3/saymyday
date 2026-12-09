@@ -35,7 +35,7 @@ try {
   assert.ifError(deleted.error); assert.equal(deleted.data.deleted, 1);
   for (const table of ['study_events', 'answer_exposures', 'media_assets']) assert.equal((await admin.from(table).select('*').eq('card_id', a)).data.length, 0);
   assert.ok((await admin.storage.from('card-audio').download(path)).error);
-  assert.equal((await one.from('profiles').select('signup_remaining').single()).data.signup_remaining, 28);
+  assert.equal((await one.rpc('today_registration_status').single()).data.registered, 2);
   const request = crypto.randomUUID();
   const all = await one.rpc('delete_cards', { p_request: request, p_card: null, p_all: true });
   assert.ifError(all.error); assert.equal(all.data, 1);

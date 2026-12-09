@@ -17,7 +17,11 @@ export default (): ExpoConfig => {
     slug: 'sayyourway', version: '0.1.0', scheme: target.scheme, orientation: 'portrait', userInterfaceStyle: 'automatic',
     ios: { bundleIdentifier: target.applicationId, supportsTablet: true },
     android: { package: target.applicationId },
-    plugins: ['expo-router', 'expo-secure-store', 'expo-web-browser', ['expo-audio', { microphonePermission: '말한 표현을 학습 카드로 만들기 위해 마이크를 사용합니다.', recordAudioAndroid: true }]],
+    plugins: [
+      'expo-router', 'expo-secure-store', 'expo-web-browser',
+      ['expo-audio', { microphonePermission: '말한 내용을 학습할 문장으로 등록하려면 마이크가 필요합니다.', recordAudioAndroid: true }],
+      ['expo-splash-screen', { image: './assets/saymyday-mark.png', imageWidth: 124, backgroundColor: '#F8F7F4', dark: { image: './assets/saymyday-mark.png', backgroundColor: '#171716' } }],
+    ],
     experiments: { typedRoutes: true },
     extra: { environment, supabaseUrl: url, supabaseKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '', scheme: target.scheme, ...(localTestAccount ? { localTestAccount } : {}) },
   };

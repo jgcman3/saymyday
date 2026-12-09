@@ -1,26 +1,53 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
+import * as SecureStore from 'expo-secure-store';
 import { makeRedirectUri } from 'expo-auth-session';
 import Constants from 'expo-constants';
 import { Button, Label, Panel, Screen, styles } from '../components/ui';
+import { BrandMark, LaunchScreen } from '../components/launch-screen';
+import { LearningGuide } from '../components/learning-guide';
 import { useApp } from '../lib/state';
 import { configured, supabase } from '../lib/supabase';
 import { completeOAuth } from '../lib/oauth';
 import { sourceLanguages, targetLanguages, type SourceLanguage, type TargetLanguage } from '../../../../packages/contracts';
 WebBrowser.maybeCompleteAuthSession();
 const names = { ko: '한국어', ja: '日本語', en: 'English', ar: 'العربية' };
+const guideSeenKey = 'saymyday.learning-guide-seen';
 export default function Entry() {
   const { session, ready, profile, refresh, error } = useApp();
   const [source, setSource] = useState<SourceLanguage>('ko');
   const [step, setStep] = useState<'source' | 'target'>('source');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [guideSeen, setGuideSeen] = useState<boolean | null>(null);
   const extra = Constants.expoConfig?.extra;
   const localAccount = extra?.environment === 'local' ? extra.localTestAccount : undefined;
-  if (!ready) return <Screen><Label>불러오는 중…</Label></Screen>;
+  useEffect(() => {
+    let active = true;
+    async function loadGuidePreference() {
+      let seen = false;
+      try {
+        const value = Platform.OS === 'web' ? localStorage.getItem(guideSeenKey) : await SecureStore.getItemAsync(guideSeenKey);
+        seen = value === '1';
+      } catch { /* Allow the guide when storage is unavailable. */ }
+      if (active) setGuideSeen(seen);
+    }
+    void loadGuidePreference();
+    return () => { active = false; };
+  }, []);
+  if (!ready || (!session && guideSeen === null)) return <LaunchScreen />;
   if (profile) return <Redirect href="/(tabs)/home" />;
+  if (!session && !guideSeen) return <LearningGuide actionLabel="시작하기" exitLabel="건너뛰기" onAction={() => void dismissGuide()} />;
+
+  async function dismissGuide() {
+    setGuideSeen(true);
+    try {
+      if (Platform.OS === 'web') localStorage.setItem(guideSeenKey, '1');
+      else await SecureStore.setItemAsync(guideSeenKey, '1');
+    } catch { /* Continue to sign-in when storage is unavailable. */ }
+  }
   async function loginLocal() {
     if (!localAccount || extra?.environment !== 'local') return;
     setBusy(true); setMessage('');
@@ -69,7 +96,9 @@ export default function Entry() {
     </>}
     {!!(message || error) && <Label accessibilityRole="alert">{message || error}</Label>}
   </View></Screen>;
-  return <Screen><View style={{ flex: 1, justifyContent: 'center', gap: 24 }}><Label style={styles.subtitle}>SAY MY DAY</Label><Label style={[styles.title, { fontSize: 40, lineHeight: 48 }]}>늘 쓰는 말부터,{"\n"}새로운 언어로.</Label><Label style={styles.subtitle}>Your everyday words. In a new language.</Label><Label style={styles.subtitle}>매일 하는 말을 배우고 싶은 언어로 바꾸고, 반복해서 연습하세요. 익숙한 표현부터 내 말로 만들어 갑니다.</Label>
+  return <Screen><View style={{ flex: 1, justifyContent: 'center', gap: 24 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><BrandMark size={44} /><Label style={{ fontWeight: '700' }}>SayMyDay</Label></View>
+    <Label accessibilityRole="header" style={styles.title}>로그인</Label>
     <Panel><Button disabled={busy || !configured} title="Google로 계속하기" onPress={() => void login('google')} />{Platform.OS === 'ios' && <Button secondary disabled={busy || !configured} title="Apple로 계속하기" onPress={() => void login('apple')} />}{!configured && <Label style={styles.subtitle}>개발 연결 설정이 필요합니다. README의 로컬 실행 절차를 확인해 주세요.</Label>}</Panel>
     {!session && localAccount && <Panel><Label style={styles.subtitle}>로컬 테스트 · 실제 번역이 아닌 고정 예시를 사용합니다.</Label><Button secondary disabled={busy} title="테스트 계정으로 시작" onPress={() => void loginLocal()} /></Panel>}
     {!!(message || error) && <Label accessibilityRole="alert">{message || error}</Label>}

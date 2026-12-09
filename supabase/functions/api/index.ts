@@ -1,10 +1,10 @@
-import { speechKey } from '../_shared/speech-match.ts';
+import { speechKey, speechScript } from '../_shared/speech-match.ts';
 import { createClient } from '@supabase/supabase-js';
 import { serverConfig } from '../_shared/config.ts';
-import { translate, synthesize, transcribe, judgeSpeech } from '../_shared/provider.ts';
+import { translate, synthesize, transcribe, transcribeReview, judgeSpeech } from '../_shared/provider.ts';
 import { readAudioUpload } from '../_shared/audio-upload.ts';
-import { normalizeExpression } from '../../../packages/contracts/index.ts';
-import { projectStudy } from '../../../packages/domain/index.ts';
+import { normalizeExpression, type Preview, type SpeechReview } from '../../../packages/contracts/index.ts';
+import { localDay, projectStudy } from '../../../packages/domain/index.ts';
 
 const headers = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const reply = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers });
@@ -33,18 +33,31 @@ Deno.serve(async req => {
         const card = await userClient.from('card_variants').select('answer').eq('id', cardId).eq('target_language', profile.target_language).single();
         if (card.error || !card.data) return reply({ error: 'card_not_found' }, 404);
         try {
-          const spoken = await transcribe(config, upload.audio, profile.target_language, true);
-          const expression = speechKey(spoken);
-          const version = `v1:${config.speechModel}`;
-          if (expression && expression === speechKey(card.data.answer)) return reply({ result: 'success' });
+          const { transcript, confident } = await transcribeReview(config, upload.audio, profile.target_language);
+          const expression = speechKey(transcript);
+          if (!confident || !expression) {
+            return reply({ result: 'retry', reason: 'unclear_audio' } satisfies SpeechReview);
+          }
+
+          const script = speechScript(transcript, profile.target_language);
+          if (script === 'other') return reply({ result: 'retry', reason: 'wrong_language' } satisfies SpeechReview);
+          if (script === 'target' && expression === speechKey(card.data.answer)) {
+            return reply({ result: 'success', transcript } satisfies SpeechReview);
+          }
+
+          const version = `v5:${config.transcriptionModel}:${config.speechModel}`;
           const cached = await admin.from('speech_answers').select('card_id').eq('card_id', cardId).eq('version', version).eq('expression', expression).maybeSingle();
-          if (cached.data) return reply({ result: 'success' });
-          const result = await judgeSpeech(config, card.data.answer, spoken, profile.target_language);
+          if (cached.data) return reply({ result: 'success', transcript } satisfies SpeechReview);
+          const result = await judgeSpeech(config, card.data.answer, transcript, profile.target_language);
+          if (result === 'wrong_language') return reply({ result: 'retry', reason: result } satisfies SpeechReview);
+          if (result === 'retry') return reply({ result } satisfies SpeechReview);
           // Cache errors must not change a valid result. Only accepted answers are reused.
           if (result === 'success') await admin.from('speech_answers').upsert({ card_id: cardId, version, expression });
-          return reply({ result });
-        } catch {
-          return reply({ result: 'retry' });
+          return reply({ result, transcript } satisfies SpeechReview);
+        } catch (error) {
+          const reason = error instanceof Error && ['speech_not_recognized', 'invalid_expression'].includes(error.message)
+            ? 'unclear_audio' : 'unavailable';
+          return reply({ result: 'retry', reason } satisfies SpeechReview);
         }
       }
       const gate = await admin.rpc('allow_translation', { p_user: user.id });
@@ -84,13 +97,15 @@ Deno.serve(async req => {
       if (!gate.data) return reply({ error: 'too_many_requests' }, 429);
       const translated = await translate(config, source, profile.source_language, profile.target_language);
       if ('clarification' in translated) return reply(translated);
-      const preview = await admin.from('translation_previews').insert({ user_id: user.id, source, answer: translated.answer, target_language: profile.target_language }).select('id,expires_at').single();
+      const preview = await admin.from('translation_previews').insert({ user_id: user.id, source,
+        answer: translated.answer, alternatives: translated.alternatives, target_language: profile.target_language,
+      }).select('id,expires_at').single();
       if (preview.error) throw new Error('server_unavailable');
-      return reply({ token: preview.data.id, source, answer: translated.answer, note: translated.note, expiresAt: preview.data.expires_at });
+      return reply({ token: preview.data.id, source, ...translated, expiresAt: preview.data.expires_at } satisfies Preview);
     }
     if (body.action === 'progress') {
       const cardId = uuid(body.cardId);
-      const card = await userClient.from('card_variants').select('created_day').eq('id', cardId).single();
+      const card = await userClient.from('card_variants').select('created_day,review_restart_day').eq('id', cardId).single();
       if (card.error) return reply({ error: 'card_not_found' }, 404);
       // Page all events; the Data API's default row limit is not a history cutoff.
       const events = [];
@@ -100,14 +115,18 @@ Deno.serve(async req => {
         events.push(...page.data);
         if (page.data.length < 1000) break;
       }
-      return reply(projectStudy({ createdDay: card.data.created_day }, events));
+      const today = localDay(new Date(), profile.timezone);
+      return reply(projectStudy({ createdDay: card.data.created_day, restartDay: card.data.review_restart_day }, events, today));
     }
     if (body.action === 'listen') {
       const cardId = uuid(body.cardId);
+      if (body.trackExposure !== undefined && typeof body.trackExposure !== 'boolean') return reply({ error: 'invalid_request' }, 400);
       const card = await userClient.from('card_variants').select('answer').eq('id', cardId).eq('target_language', profile.target_language).single();
       if (card.error) return reply({ error: 'card_not_found' }, 404);
-      const exposed = await userClient.rpc('expose_answer', { p_card: cardId });
-      if (exposed.error) throw new Error('server_unavailable');
+      if (body.trackExposure !== false) {
+        const exposed = await userClient.rpc('expose_answer', { p_card: cardId });
+        if (exposed.error) throw new Error('server_unavailable');
+      }
       const lease = crypto.randomUUID();
       const claim = await admin.rpc('claim_audio', { p_user: user.id, p_card: cardId, p_lease: lease });
       if (claim.error) throw new Error('server_unavailable');

@@ -7,7 +7,7 @@ insert into auth.users(id,email) values
 set local role authenticated;
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
 select lives_ok($$select public.onboard('ko','en','Asia/Seoul')$$,'onboard authenticated user');
-select is((select signup_remaining from public.profiles),30,'signup allowance is 30');
+select is((select daily_limit from public.today_registration_status()),5,'new account can register five sentences per day');
 select lives_ok($$select public.onboard('ja','en','UTC')$$,'repeated onboarding is idempotent');
 select is((select source_language from public.profiles),'ko','source language stays immutable');
 select throws_ok($$insert into public.phrases(user_id,source) values('11111111-1111-4111-8111-111111111111','bypass')$$,'42501',null,'cannot bypass save RPC');
@@ -16,9 +16,9 @@ insert into public.translation_previews(id,user_id,source,answer,target_language
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','커피 주세요.','A coffee, please.','en');
 set local role authenticated;
 select lives_ok($$select public.save_card('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')$$,'save confirmed translation');
-select is((select signup_remaining from public.profiles),29,'one save consumes one allowance');
+select is((select registered from public.today_registration_status()),1,'one save consumes one daily allowance');
 select lives_ok($$select public.save_card('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')$$,'retry is idempotent after preview consumption');
-select is((select signup_remaining from public.profiles),29,'retry does not consume again');
+select is((select registered from public.today_registration_status()),1,'retry does not consume again');
 select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',true);
 select is((select count(*)::int from public.card_variants),0,'other user cannot read cards');
 select is((select count(*)::int from public.profiles),0,'other user cannot read profile');

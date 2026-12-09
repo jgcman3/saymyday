@@ -1,144 +1,325 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HoldToRecord } from './hold-to-record';
-import { swipeReview } from '../lib/swipe-review';
+import { languageNames } from '../lib/language-names';
+import { canStartReviewSwipe, swipeReview, swipeReviewDistance } from '../lib/swipe-review';
 import { Icon } from './icon';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, PanResponder, Pressable, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
-import { useAudioPlayer } from 'expo-audio';
+import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
+import type { SpeechReview } from '../../../../packages/contracts';
+import { projectStudy } from '../../../../packages/domain';
+import { reviewStageLabel } from '../../../../packages/domain/practice';
 import { useApp } from '../lib/state';
-import { api, supabase } from '../lib/supabase';
+import { api, cardAudioUrl, exposeCardAnswer, supabase } from '../lib/supabase';
 import { Button, Label, Panel, Screen, ScreenBottomInset, FloatingBack, usePalette } from './ui';
-export function PracticeCard({ id, onComplete, header, onExit }: { id: string; header?: ReactNode; onExit?(): void; onComplete(success: boolean): void }) {
-  const { cards, profile, refresh } = useApp(); const c = usePalette(); const player = useAudioPlayer(null);
+
+const speechPreviewMs = 2000;
+const actionSize = 56;
+const reviewActions = {
+  failure: { color: '#C76727', icon: 'cross', label: '다시 연습', hint: '왼쪽으로 밀어도 선택할 수 있어요.' },
+  success: { color: '#288451', icon: 'check', label: '기억함', hint: '오른쪽으로 밀어도 선택할 수 있어요.' },
+} as const;
+const cardFaceStyle = { height: 114, paddingHorizontal: 10, paddingVertical: 4 } as const;
+const cardControlSize = 44;
+const cardInfoStyle = { fontSize: 13, lineHeight: 18 } as const;
+const cardControlStyle = { width: cardControlSize, height: cardControlSize, alignItems: 'center', justifyContent: 'center' } as const;
+const cardFontSize = 30;
+const minimumCardFontSize = 5;
+
+function CardSentence({ text, answer, back = false, selectable = false }: {
+  text: string; answer?: string; back?: boolean; selectable?: boolean;
+}) {
+  const [space, setSpace] = useState<{ width: number; height: number }>();
+  return <View style={{ flex: 1, minHeight: 0, justifyContent: 'center', overflow: 'hidden' }}
+    onLayout={({ nativeEvent: { layout: { width, height } } }) => setSpace(current =>
+      current?.width === width && current.height === height ? current : { width, height }
+    )}>
+    {space && space.width > 0 && space.height > 0 && <>
+      <FittedCardText key={`source:${space.width}:${space.height}:${text}`}
+        text={text} selectable={selectable} availableHeight={space.height} shown={!back} />
+      {answer !== undefined && <FittedCardText key={`answer:${space.width}:${space.height}:${answer}`}
+        text={answer} availableHeight={space.height} shown={back} />}
+    </>}
+  </View>;
+}
+
+function FittedCardText({ text, selectable = false, availableHeight, shown }: {
+  text: string; selectable?: boolean; availableHeight: number; shown: boolean;
+}) {
+  const [fit, setFit] = useState({ fontSize: cardFontSize, ready: false });
+  const { fontSize, ready } = fit;
+  const hidden = !shown || !ready;
+  // Fit both faces at the card's width before showing them.
+  return <Label selectable={selectable && !hidden} aria-hidden={hidden} accessibilityElementsHidden={hidden}
+    importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+    style={{ position: 'absolute', left: 0, right: 0, display: ready && !shown ? 'none' : undefined, opacity: hidden ? 0 : 1,
+      fontSize, lineHeight: Math.round(fontSize * 1.4), fontWeight: '600', textAlign: 'center' }}
+    onLayout={({ nativeEvent: { layout: { height } } }) => {
+      if (ready || height <= 0) return;
+      if (height <= availableHeight || fontSize <= minimumCardFontSize) { setFit({ fontSize, ready: true }); return; }
+      // Shrinking the font reduces both the line height and the number of wrapped lines.
+      const estimatedSize = Math.floor(fontSize * Math.sqrt(availableHeight / height));
+      setFit({ fontSize: Math.max(minimumCardFontSize, Math.min(fontSize - 1, estimatedSize)), ready: false });
+    }}>{text}</Label>;
+}
+
+function ReviewActionButton({ result, progress, disabled, onPress }: {
+  result: keyof typeof reviewActions;
+  progress: Animated.AnimatedInterpolation<number>;
+  disabled: boolean;
+  onPress(): void;
+}) {
+  const c = usePalette();
+  const { color, icon, label, hint } = reviewActions[result];
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}
+    accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => ({ width: actionSize, height: actionSize, borderRadius: actionSize / 2, borderWidth: 1,
+      borderColor: color, backgroundColor: c.card, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
+      opacity: disabled ? 0.4 : pressed ? 0.7 : 1 })}>
+    <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, opacity: progress, backgroundColor: color }} />
+    <Icon name={icon} color={c.ink} size={26} />
+  </Pressable>;
+}
+
+export function PracticeCard({ id, mode, title, onComplete, header, onExit, onPrevious, position }: {
+  id: string; mode: 'practice' | 'review'; title?: string; header?: ReactNode; onExit?(): void; onPrevious?(): void; onComplete(success: boolean): void;
+  position?: { current: number; total: number };
+}) {
+  const { cards, events, profile, refresh, today } = useApp(); const c = usePalette(); const player = useAudioPlayer(null);
   const insets = useSafeAreaInsets();
-  const dockBottom = Math.max(16, insets.bottom + 8);
-  const dockRight = Math.max(20, insets.right + 12) + 68;
+  const bottomInset = Math.max(16, insets.bottom + 8) + 72;
   const card = cards.find(card => card.id === id);
+  const isReview = mode === 'review';
+  // Keep the stage of this attempt visible while its result refreshes the study history.
+  const [stageLabel] = useState(() => {
+    if (!card) return null;
+    const history = events.filter(event => event.card_id === card.id);
+    return reviewStageLabel(projectStudy({ createdDay: card.created_day, restartDay: card.review_restart_day }, history, today));
+  });
   const [back, setBack] = useState(false); const [busy, setBusy] = useState(false); const [message, setMessage] = useState('');
-  const [evaluation, setEvaluation] = useState<{ id: string; success: boolean } | null>(null);
+  const [evaluation, setEvaluation] = useState<{ id: string; success: boolean; spoken: boolean; saved: boolean } | null>(null);
+  const [speechReview, setSpeechReview] = useState<SpeechReview | null>(null);
+  const [showSpeechResult, setShowSpeechResult] = useState(false);
+  const cancelSpeechPreview = useRef<(() => void) | null>(null);
   const mounted = useRef(true);
   const [dragX] = useState(() => new Animated.Value(0));
-  const cardWidth = useRef(320);
+  const [dragging, setDragging] = useState(false);
+  const [cardWidth, setCardWidth] = useState(320);
+  const exitDistance = cardWidth + 80;
+  const exitProgress = dragX.interpolate({ inputRange: [-exitDistance, 0, exitDistance], outputRange: [1, 0, 1], extrapolate: 'clamp' });
+  const arcLift = Animated.multiply(Animated.multiply(exitProgress, Animated.subtract(1, exitProgress)), -64);
+  const tilt = dragX.interpolate({ inputRange: [-exitDistance, 0, exitDistance], outputRange: ['-10deg', '0deg', '10deg'], extrapolate: 'clamp' });
+  const threshold = swipeReviewDistance(cardWidth);
+  const failureProgress = dragX.interpolate({ inputRange: [-threshold, 0], outputRange: [1, 0], extrapolate: 'clamp' });
+  const successProgress = dragX.interpolate({ inputRange: [0, threshold], outputRange: [0, 1], extrapolate: 'clamp' });
   const lastDrag = useRef(0);
+  const cardMoved = useRef(false);
+  const exposing = useRef(false);
   const saving = useRef(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const voiceActive = useRef(false);
-  const locked = busy || voiceBusy;
+  const speechGraded = speechReview !== null && speechReview.result !== 'retry';
+  const locked = busy || voiceBusy || speechGraded;
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; dragX.stopAnimation(); };
+    return () => {
+      mounted.current = false;
+      cancelSpeechPreview.current?.();
+      dragX.stopAnimation();
+    };
   }, [dragX]);
-  if (!profile) return <Redirect href="/" />;
-  if (!card) return <Screen><Label>카드를 불러올 수 없어요.</Label><Button title="내 카드로 돌아가기" onPress={() => router.replace('/(tabs)/cards')} /></Screen>;
   async function flip() {
-    if (busy || voiceActive.current || saving.current || Date.now() - lastDrag.current < 350) return;
+    if (locked || exposing.current || voiceActive.current || saving.current || Date.now() - lastDrag.current < 350) return;
     if (back) { player.pause(); setBack(false); return; }
+    if (!isReview) { setMessage(''); setBack(true); return; }
+    exposing.current = true;
     setBusy(true); setMessage('');
-    try { const result = await supabase.rpc('expose_answer', { p_card: id }); if (result.error) throw result.error; setBack(true); }
-    catch { setMessage('연결을 확인하고 다시 눌러 주세요.'); }
-    finally { setBusy(false); }
-  }
-  async function evaluate(success: boolean, fromVoice = false) {
-    if (busy || (voiceActive.current && !fromVoice) || saving.current || (evaluation && evaluation.success !== success)) return;
-    saving.current = true;
-    setBusy(true); setMessage(''); player.pause();
-    const attempt = evaluation ?? { id: randomUUID(), success }; setEvaluation(attempt);
     try {
-      const result = await supabase.rpc('record_study', { p_card: id, p_event: attempt.id, p_success: attempt.success });
-      if (result.error) throw result.error;
-      await refresh();
+      await exposeCardAnswer(id);
+      if (mounted.current) setBack(true);
+    } catch { if (mounted.current) setMessage('연결을 확인하고 다시 눌러 주세요.'); }
+    finally { exposing.current = false; if (mounted.current) setBusy(false); }
+  }
+  async function evaluate(success: boolean, fromSpeech = false) {
+    if (busy || exposing.current || (voiceActive.current && !fromSpeech) || saving.current || (evaluation && evaluation.success !== success)) return;
+    saving.current = true;
+    setBusy(true); setMessage('');
+    const attempt = evaluation ?? { id: randomUUID(), success, spoken: fromSpeech, saved: false }; setEvaluation(attempt);
+    try {
+      player.pause();
+      const preview = fromSpeech ? new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, speechPreviewMs);
+        cancelSpeechPreview.current = () => { clearTimeout(timer); resolve(); };
+      }) : null;
+      if (isReview && !attempt.saved) {
+        const result = await supabase.rpc('record_study', {
+          p_card: id, p_event: attempt.id, p_success: attempt.success,
+          ...(attempt.spoken ? { p_spoken: true } : {}),
+        });
+        if (result.error) throw result.error;
+        // The card can advance after the attempt is saved while the study summary refreshes.
+        void refresh().catch(() => {});
+        if (!mounted.current) return;
+        setEvaluation({ ...attempt, saved: true });
+      }
       if (!mounted.current) return;
-      // Every input method finishes through the same saved-result animation.
+      if (preview) {
+        await preview;
+        if (!mounted.current) return;
+        setShowSpeechResult(true);
+      }
+      // Every input method finishes through the same card animation.
       dragX.stopAnimation();
       const finished = await new Promise<boolean>(resolve => {
         Animated.timing(dragX, {
-          toValue: (attempt.success ? 1 : -1) * (cardWidth.current + 80),
+          toValue: (attempt.success ? 1 : -1) * exitDistance,
           duration: 420, useNativeDriver: false,
         }).start(result => resolve(result.finished));
       });
-      if (finished && mounted.current) onComplete(attempt.success);
+      if (mounted.current && (finished || fromSpeech)) onComplete(attempt.success);
     } catch {
-      if (mounted.current) { resetDrag(); setMessage('결과를 저장하지 못했어요. 같은 결과로 다시 시도해 주세요.'); }
+      if (mounted.current) {
+        resetDrag();
+        setMessage(isReview ? '결과를 저장하지 못했어요. 같은 결과로 다시 시도해 주세요.' : '다시 시도해 주세요.');
+      }
     }
-    finally { saving.current = false; setBusy(false); }
+    finally {
+      cancelSpeechPreview.current?.();
+      cancelSpeechPreview.current = null;
+      saving.current = false;
+      if (mounted.current) setBusy(false);
+    }
   }
   async function listen() {
     setBusy(true); setMessage('');
     try {
-      const result = await api<{ pending?: boolean; url?: string }>({ action: 'listen', cardId: id });
+      const result = await api<{ pending?: boolean; url?: string }>({ action: 'listen', cardId: id, trackExposure: isReview });
       if (!mounted.current) return;
       if (result.pending) { setMessage('음성을 준비하고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
       if (!result.url) throw new Error('missing_audio');
-      player.replace(result.url); player.play();
+      const source = cardAudioUrl(result.url);
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      if (!mounted.current) return;
+      player.replace(source); player.play();
     } catch { setMessage('음성을 준비하지 못했어요. 잠시 후 다시 시도해 주세요.'); }
     finally { setBusy(false); }
   }
   function resetDrag() {
-    Animated.spring(dragX, { toValue: 0, useNativeDriver: false, tension: 100, friction: 12 }).start();
+    Animated.spring(dragX, { toValue: 0, useNativeDriver: false, tension: 100, friction: 12, overshootClamping: true }).start();
   }
-  // PanResponder.create registers callbacks; ref access and timestamps run only during gestures.
-  /* eslint-disable react-hooks/refs, react-hooks/purity */
-  const pan = PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, gesture) => !locked && !voiceActive.current && !saving.current && gesture.numberActiveTouches === 1 && Math.abs(gesture.dx) > 12 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
-    onPanResponderGrant: () => { dragX.stopAnimation(); lastDrag.current = Date.now(); },
+  const swipe = useRef({ locked, cardWidth, evaluate });
+  useLayoutEffect(() => { swipe.current = { locked, cardWidth, evaluate }; });
+
+  // Keep the same responder when locking the surrounding scroll view triggers a render.
+  const [pan] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, gesture) => {
+      if (gesture.numberActiveTouches !== 1) return false;
+      const { dx, dy } = gesture;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) > 10) cardMoved.current = true;
+      return !swipe.current.locked && !voiceActive.current && !saving.current && canStartReviewSwipe(dx, dy);
+    },
+    onPanResponderGrant: () => {
+      dragX.stopAnimation();
+      lastDrag.current = Date.now();
+      setDragging(true);
+    },
     onPanResponderMove: (_, gesture) => { lastDrag.current = Date.now(); dragX.setValue(Math.max(-180, Math.min(180, gesture.dx))); },
     onPanResponderRelease: (_, gesture) => {
+      setDragging(false);
       lastDrag.current = Date.now();
-      const result = swipeReview(gesture.dx, gesture.dy, cardWidth.current);
-      if (result !== null) void evaluate(result);
+      const result = swipeReview(gesture.dx, swipe.current.cardWidth);
+      if (result !== null) void swipe.current.evaluate(result);
       else resetDrag();
     },
-    onPanResponderTerminationRequest: () => true,
-    onPanResponderTerminate: () => { lastDrag.current = Date.now(); resetDrag(); },
-  });
-  /* eslint-enable react-hooks/refs, react-hooks/purity */
-  return <View style={{ flex: 1, backgroundColor: c.background }}><ScreenBottomInset.Provider value={dockBottom + 116}><Screen>
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderTerminate: () => {
+      setDragging(false);
+      lastDrag.current = Date.now();
+      resetDrag();
+    },
+  }));
+
+  if (!profile) return <Redirect href="/" />;
+  if (!card) return <Screen><Label>문장을 불러올 수 없어요.</Label><Button title="내 문장으로 돌아가기" onPress={() => router.replace('/(tabs)/cards')} /></Screen>;
+  const microphone = <HoldToRecord minimal floating disabled={back || busy || !!evaluation} reviewCardId={id} onText={() => {}}
+    onBusy={value => { voiceActive.current = value; setVoiceBusy(value); if (value) setSpeechReview(null); }} onError={setMessage}
+    onReview={review => {
+      if (!mounted.current) return;
+      setSpeechReview(review);
+      if (review.result !== 'retry') void evaluate(review.result === 'success', true);
+    }} />;
+  return <View style={{ flex: 1, backgroundColor: c.background }}><ScreenBottomInset.Provider value={bottomInset}><Screen scrollEnabled={!dragging} bounces={false}>
     {header}
-    <View onLayout={event => { cardWidth.current = event.nativeEvent.layout.width; }} style={{ marginVertical: 16 }}>
-      <View style={{ position: 'absolute', inset: 0, backgroundColor: c.border, borderRadius: 24, transform: [{ rotate: '-3deg' }] }} />
-      <Animated.View {...pan.panHandlers} style={{ opacity: dragX.interpolate({ inputRange: [-400, -180, 0, 180, 400], outputRange: [0, 1, 1, 1, 0], extrapolate: 'clamp' }), transform: [{ translateX: dragX }, { rotate: dragX.interpolate({ inputRange: [-180, 0, 180], outputRange: ['-6deg', '0deg', '6deg'], extrapolate: 'clamp' }) }] }}>
-      <Panel style={{ padding: 16, gap: 0 }}>
-        <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, borderRadius: 22, backgroundColor: '#DDEDE4', opacity: dragX.interpolate({ inputRange: [0, 140], outputRange: [0, 0.4], extrapolate: 'clamp' }) }} />
-        <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, borderRadius: 22, backgroundColor: '#F2AD8D', opacity: dragX.interpolate({ inputRange: [-140, 0], outputRange: [0.4, 0], extrapolate: 'clamp' }) }} />
+    <View {...pan.panHandlers} onLayout={event => setCardWidth(event.nativeEvent.layout.width)} style={{ marginVertical: 8 }}>
+      <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: c.border, borderRadius: 24, transform: [{ rotate: '-3deg' }] }} />
+      <Animated.View style={{
+        opacity: dragX.interpolate({ inputRange: [-400, -180, 0, 180, 400], outputRange: [0, 1, 1, 1, 0], extrapolate: 'clamp' }),
+        transform: [{ translateX: dragX }, { translateY: arcLift }, { rotate: tilt }],
+      }}>
+      <Panel style={{ paddingHorizontal: 14, paddingVertical: 8, gap: 0 }}>
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, borderRadius: 22, backgroundColor: reviewActions.success.color,
+          opacity: successProgress.interpolate({ inputRange: [0, 1], outputRange: [0, 0.14] }) }} />
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, borderRadius: 22, backgroundColor: reviewActions.failure.color,
+          opacity: failureProgress.interpolate({ inputRange: [0, 1], outputRange: [0, 0.14] }) }} />
         <View pointerEvents="none" style={{ position: 'absolute', top: 12, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Animated.View style={{ opacity: dragX.interpolate({ inputRange: [-100, 0], outputRange: [1, 0], extrapolate: 'clamp' }) }}><Icon name="retry" size={28} color={c.ink} /></Animated.View>
-          <Animated.View style={{ opacity: dragX.interpolate({ inputRange: [0, 100], outputRange: [0, 1], extrapolate: 'clamp' }) }}><Icon name="check" size={28} color={c.ink} /></Animated.View>
+          <Animated.View style={{ opacity: failureProgress }}><Icon name={reviewActions.failure.icon} size={28} color={reviewActions.failure.color} /></Animated.View>
+          <Animated.View style={{ opacity: successProgress }}><Icon name={reviewActions.success.icon} size={28} color={reviewActions.success.color} /></Animated.View>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={back ? '원문 보기' : '카드 뒤집기'} accessibilityState={{ disabled: locked }} disabled={locked} onPress={() => void flip()} style={{ minHeight: 240, justifyContent: 'center', padding: 12 }}>
-          <Label style={{ fontSize: 30, lineHeight: 42, fontWeight: '600', textAlign: 'center' }}>{back ? card.answer : card.source}</Label>
-        </Pressable>
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
-          {back && <Pressable accessibilityRole="button" accessibilityLabel={busy ? '음성 준비 중' : '정답 음성 듣기'} accessibilityState={{ disabled: locked }} disabled={locked} onPress={() => void listen()} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: c.background, alignItems: 'center', justifyContent: 'center' }}>
+        {/* Matching the control row's height keeps the sentence centered in the card. */}
+        <View style={{ minHeight: cardControlSize, paddingHorizontal: 36 }}>
+          {title && !speechGraded && <Label accessibilityRole="header" style={[cardInfoStyle, { fontWeight: '600', textAlign: 'center' }]}>{title}</Label>}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 10 }}>
+            {stageLabel && <Label style={[cardInfoStyle, { color: c.muted, fontWeight: '600' }]}>{stageLabel}</Label>}
+            {position && <Label accessibilityLabel={`${position.total}개 문장 중 ${position.current}번째`} accessibilityLiveRegion="polite"
+              style={[cardInfoStyle, { color: c.muted, fontVariant: ['tabular-nums'] }]}>
+              {position.current}/{position.total}
+            </Label>}
+          </View>
+          {speechGraded && <Label accessibilityLiveRegion="polite" style={{ fontSize: 14, lineHeight: 20, fontWeight: '600', color: showSpeechResult ? c.ink : c.muted, textAlign: 'center' }}>
+            {!showSpeechResult ? '이렇게 들었어요' : speechReview.result === 'success' ? '정답이에요.' : '정답과 뜻이 달라요.'}
+          </Label>}
+        </View>
+        {speechGraded ? <View accessibilityLiveRegion="polite" style={cardFaceStyle}>
+          <CardSentence text={speechReview.transcript} selectable />
+        </View> : <Pressable accessibilityRole="button" accessibilityLabel={back ? '원문 보기' : '정답 보기'} accessibilityState={{ disabled: locked }} disabled={locked}
+          onPressIn={() => { cardMoved.current = false; }} onPress={() => { if (!cardMoved.current) void flip(); }} style={cardFaceStyle}>
+          <CardSentence text={card.source} answer={card.answer} back={back} />
+        </Pressable>}
+        <View style={{ minHeight: cardControlSize, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8 }}>
+          {onPrevious && <Pressable accessibilityRole="button" accessibilityLabel="이전 문장 다시 연습"
+            accessibilityState={{ disabled: locked }} disabled={locked}
+            onPress={() => { if (!locked && !voiceActive.current && !saving.current) onPrevious(); }}
+            style={({ pressed }) => ({ marginRight: 'auto', minHeight: cardControlSize, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, opacity: locked || pressed ? 0.4 : 1 })}>
+            <Icon name="back" size={18} color={c.muted} />
+            <Label style={{ color: c.muted, fontSize: 14 }}>이전 문장</Label>
+          </Pressable>}
+          {back && <Pressable accessibilityRole="button" accessibilityLabel={busy ? '음성 준비 중' : '정답 음성 듣기'} accessibilityState={{ disabled: locked }} disabled={locked} onPress={() => void listen()} style={[cardControlStyle, { borderRadius: cardControlSize / 2, backgroundColor: c.background }]}>
             {busy ? <ActivityIndicator size="small" color={c.ink} /> : <Icon name="speaker" color={c.ink} size={22} />}
           </Pressable>}
-          <Pressable accessibilityRole="button" accessibilityLabel={back ? '카드 앞면으로 뒤집기' : '카드 뒷면으로 뒤집기'} accessibilityState={{ disabled: locked }} disabled={locked} onPress={() => void flip()} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: locked ? 0.4 : 1 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={back ? '원문으로 뒤집기' : '정답으로 뒤집기'} accessibilityState={{ disabled: locked }} disabled={locked} onPress={() => void flip()} style={[cardControlStyle, { opacity: locked ? 0.4 : 1 }]}>
             <Icon name="flip" color={c.muted} size={22} />
           </Pressable>
         </View>
       </Panel>
       </Animated.View>
     </View>
-    <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 36 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel="다시 연습" accessibilityHint="카드를 왼쪽으로 밀어도 선택할 수 있어요." accessibilityState={{ disabled: locked || evaluation?.success === true }} disabled={locked || evaluation?.success === true} onPress={() => void evaluate(false)} style={({ pressed }) => ({ width: 56, height: 56, borderRadius: 28, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, alignItems: 'center', justifyContent: 'center', opacity: locked || evaluation?.success === true ? 0.4 : pressed ? 0.6 : 1 })}>
-        <Icon name="retry" color={c.ink} size={24} />
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="기억함" accessibilityHint="카드를 오른쪽으로 밀어도 선택할 수 있어요." accessibilityState={{ disabled: locked || evaluation?.success === false }} disabled={locked || evaluation?.success === false} onPress={() => void evaluate(true)} style={({ pressed }) => ({ width: 56, height: 56, borderRadius: 28, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center', opacity: locked || evaluation?.success === false ? 0.4 : pressed ? 0.6 : 1 })}>
-        <Icon name="check" color={c.background} size={24} />
-      </Pressable>
+    {isReview && speechGraded && !busy && !evaluation?.saved && !!message && <Button title="결과 다시 저장"
+      disabled={voiceBusy} onPress={() => void evaluate(speechReview.result === 'success', true)} />}
+    <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 20 }}>
+      {!speechGraded && <ReviewActionButton result="failure" progress={failureProgress} disabled={locked || evaluation?.success === true} onPress={() => void evaluate(false)} />}
+      {microphone}
+      {!speechGraded && <ReviewActionButton result="success" progress={successProgress} disabled={locked || evaluation?.success === false} onPress={() => void evaluate(true)} />}
     </View>
+    {speechReview?.result === 'retry' && <Panel>
+      <Label accessibilityLiveRegion="polite">{speechReview.reason === 'wrong_language' ? `${languageNames[profile.target_language]}로 인식되지 않았어요. 다시 말해 주세요.`
+        : speechReview.reason === 'unclear_audio' ? '음성이 또렷하지 않아요. 다시 말해 주세요.'
+        : speechReview.reason === 'unavailable' ? '음성 판정에 연결하지 못했어요. 다시 시도해 주세요.'
+        : '답의 뜻을 판단하기 어려워요. 다시 말해 주세요.'}</Label>
+    </Panel>}
     {!!message && <Label accessibilityRole="alert">{message}</Label>}
   </Screen></ScreenBottomInset.Provider>
-    <View style={{ position: 'absolute', right: dockRight, bottom: dockBottom }}>
-      <HoldToRecord minimal floating disabled={back || busy || !!evaluation} reviewCardId={id} onText={() => {}}
-        onBusy={value => { voiceActive.current = value; setVoiceBusy(value); }} onError={setMessage}
-        onReview={async result => {
-          if (!mounted.current) return;
-          if (result === 'retry') { setMessage('다시 말해 주세요. 결과는 기록하지 않았어요.'); return; }
-          await evaluate(result === 'success', true);
-        }} />
-    </View>
     {onExit && <FloatingBack onPress={onExit} />}
   </View>;
 }

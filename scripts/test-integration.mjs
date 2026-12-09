@@ -24,6 +24,11 @@ try {
     clients.push(client);
   }
   const [one, two] = clients;
+  async function registrationStatus(client) {
+    const result = await client.rpc('today_registration_status').single();
+    assert.ifError(result.error);
+    return result.data;
+  }
   const recording = () => {
     const body = new FormData();
     body.set('audio', new Blob([new Uint8Array(128)], { type: 'audio/webm' }), 'speech.webm');
@@ -36,7 +41,7 @@ try {
   assert.equal(fixtureRecording.error?.context?.status, 503);
   assert.equal((await fixtureRecording.error.context.json()).error, 'stt_not_configured');
   assert.equal((await one.from('card_variants').select('*')).data.length, 0);
-  assert.equal((await one.from('profiles').select('signup_remaining').single()).data.signup_remaining, 30);
+  assert.equal((await registrationStatus(one)).daily_limit, 5);
   const preview = await one.functions.invoke('api', { body: { action: 'preview', source: '커피 한 잔 주세요.' } });
   assert.ifError(preview.error); assert.equal(preview.data.answer, 'Could I have a coffee, please?');
   const request = crypto.randomUUID();
@@ -44,7 +49,7 @@ try {
   saved.forEach(s => assert.ifError(s.error));
   assert.equal(new Set(saved.map(s => s.data)).size, 1);
   const cardId = saved[0].data;
-  assert.equal((await one.from('profiles').select('signup_remaining').single()).data.signup_remaining, 29);
+  assert.equal((await registrationStatus(one)).registered, 1);
   assert.equal((await two.from('card_variants').select('*')).data.length, 0);
   assert.ok((await two.rpc('expose_answer', { p_card: cardId })).error);
   assert.ifError((await one.rpc('expose_answer', { p_card: cardId })).error);
@@ -53,30 +58,37 @@ try {
   const events = await one.from('study_events').select('*');
   assert.equal(events.data.length, 1); assert.equal(events.data[0].exposed, true);
   const projection = await one.functions.invoke('api', { body: { action: 'progress', cardId } });
-  assert.ifError(projection.error); assert.deepEqual(projection.data.successDays, []);
-  // Distinct confirmations race for the last signup credits. The database is authoritative.
-  const previews = await admin.from('translation_previews').insert(Array.from({ length: 35 }, (_, i) => ({ user_id: users[0], source: `문장 ${i}`, answer: `Phrase ${i}`, target_language: 'en' }))).select('id');
+  assert.ifError(projection.error); assert.deepEqual(projection.data.memoryDays, []);
+  const previews = await admin.from('translation_previews').insert(Array.from({ length: 9 }, (_, i) => ({ user_id: users[0], source: `문장 ${i}`, answer: `Phrase ${i}`, target_language: 'en' }))).select('id');
   assert.ifError(previews.error);
   const race = await Promise.all(previews.data.map(p => one.rpc('save_card', { p_preview: p.id, p_request: crypto.randomUUID() })));
-  assert.equal(race.filter(r => !r.error).length, 29);
-  assert.equal(race.filter(r => r.error?.message === 'quota_exhausted').length, 6);
-  const p = (await one.from('profiles').select('*').single()).data;
-  assert.equal(p.signup_remaining, 0); assert.ok(p.exhausted_day);
+  assert.equal(race.filter(r => !r.error).length, 4);
+  assert.equal(race.filter(r => r.error?.message === 'quota_exhausted').length, 5);
+  const beforeUnlock = await registrationStatus(one);
+  assert.equal(beforeUnlock.registered, 5);
   const blocked = await one.functions.invoke('api', { body: { action: 'preview', source: '커피 한 잔 주세요.' } });
   assert.equal(blocked.error?.context?.status, 409);
   const blockedRecording = await one.functions.invoke('api', { body: recording() });
   assert.equal(blockedRecording.error?.context?.status, 409);
-  const yesterday = new Date(`${p.exhausted_day}T00:00:00Z`); yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-  assert.ifError((await admin.from('profiles').update({ exhausted_day: yesterday.toISOString().slice(0, 10) }).eq('id', users[0])).error);
-  const daily = await admin.from('translation_previews').insert(Array.from({ length: 12 }, (_, i) => ({ user_id: users[0], source: `다음날 ${i}`, answer: `Tomorrow ${i}`, target_language: 'en' }))).select('id');
-  assert.ifError(daily.error);
-  const dailyRace = await Promise.all(daily.data.map(p => one.rpc('save_card', { p_preview: p.id, p_request: crypto.randomUUID() })));
-  assert.equal(dailyRace.filter(r => !r.error).length, 10);
+  const previousDays = [2, 1].map(offset => {
+    const date = new Date(`${beforeUnlock.day}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - offset);
+    return { user_id: users[0], day: date.toISOString().slice(0, 10), practiced: 1 };
+  });
+  assert.ifError((await admin.from('daily_progress').insert(previousDays)).error);
+  assert.equal((await registrationStatus(one)).daily_limit, 6);
+  assert.equal((await registrationStatus(two)).daily_limit, 5);
+  const reopened = await one.functions.invoke('api', { body: { action: 'preview', source: '커피 한 잔 주세요.' } });
+  assert.ifError(reopened.error);
+  const unlockedPreviews = previews.data.filter((_, index) => race[index].error);
+  const unlockedRace = await Promise.all(unlockedPreviews.map(p => one.rpc('save_card', { p_preview: p.id, p_request: crypto.randomUUID() })));
+  assert.equal(unlockedRace.filter(r => !r.error).length, 1);
+  assert.equal(unlockedRace.filter(r => r.error?.message === 'quota_exhausted').length, 4);
   const claimOne = crypto.randomUUID(), claimTwo = crypto.randomUUID();
   const claims = await Promise.all([claimOne, claimTwo].map(lease => admin.rpc('claim_audio', { p_user: users[0], p_card: cardId, p_lease: lease })));
   claims.forEach(c => assert.ifError(c.error));
   assert.equal(claims[0].data.lease_id, claims[1].data.lease_id);
-  console.log('Integration PASS: authenticated preview, signup/daily quota races, quota preview guard, isolation, first-answer exposure, idempotent event, server projection, single audio lease.');
+  console.log('Integration PASS: authenticated preview, daily quota races, same-day streak unlock, quota preview guard, isolation, first-answer exposure, idempotent event, server projection, single audio lease.');
 } finally {
   for (const id of users) { const result = await admin.auth.admin.deleteUser(id); assert.ifError(result.error); }
 }

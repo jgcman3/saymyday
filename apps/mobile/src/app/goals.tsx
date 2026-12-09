@@ -1,74 +1,116 @@
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { Redirect, router } from 'expo-router';
 import { useApp } from '../lib/state';
+import { GoalBadge } from '../components/goal-badge';
 import { Button, Label, Panel, Screen, styles, usePalette } from '../components/ui';
 import { Icon } from '../components/icon';
 import { classifyCards } from '../../../../packages/domain/practice';
-import { localDay } from '../../../../packages/domain';
 import { goalProgress, streakProgress } from '../../../../packages/domain/progress';
 
-const stageNames = ['첫 번째 자신감', '익숙해지는 말', '내 말의 시작', '더 넓은 대화', '자연스러운 순간', '유창함을 향해'];
-function StageSymbol({ kind, color }: { kind: 'star' | 'check' | 'lock'; color: string }) {
-  const path = kind === 'star' ? 'm12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z' : kind === 'check' ? 'm5 12 4 4L19 6' : 'M7 10V7a5 5 0 0 1 10 0v3M6 10h12v11H6ZM12 14v3';
-  return <Svg width={28} height={28} viewBox="0 0 24 24" fill={kind === 'star' ? color : 'none'} stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden><Path d={path} /></Svg>;
-}
 export default function Goals() {
-  const { profile, cards, events, daily, peak } = useApp(); const c = usePalette();
+  const { profile, cards, events, daily, peak, today } = useApp();
+  const c = usePalette();
   if (!profile) return <Redirect href="/" />;
-  const today = localDay(new Date(), profile.timezone);
   const remembered = classifyCards(cards, events, today).filter(item => item.study.remembered).length;
-  const progress = goalProgress(remembered, peak);
+  const { currentLevel, nextLevel, levels, cleared, percentage } = goalProgress(remembered, peak);
+  const earnedLevel = levels[currentLevel - 1];
   const streak = streakProgress(daily.map(day => day.day), today);
-  const currentLevel = progress.goals.indexOf(progress.next) + 1;
+
   return <Screen onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/me')}>
-    <View style={{ gap: 8 }}><Label style={{ color: c.muted, fontSize: 11, letterSpacing: 2, fontWeight: '700' }}>YOUR PATH TO FLUENCY</Label><Label style={styles.title}>내 말이 되는 여정</Label><Label style={{ color: c.muted, fontSize: 14 }}>하나씩 내 말로, 다음 스테이지로.</Label></View>
+    <Label accessibilityRole="header" style={styles.title}>내 말이 되는 여정</Label>
     <View style={map.hero}>
-      <View style={map.heroTop}><View style={map.levelTag}><Label style={map.tagText}>LEVEL {currentLevel.toString().padStart(2, '0')}</Label></View><Label style={{ color: '#D3C8BA', fontSize: 12 }}>{progress.cleared.length}개 스테이지 클리어</Label></View>
-      <View style={{ alignItems: 'center', gap: 8 }}>
-        <View style={{ width: 144, height: 144, alignItems: 'center', justifyContent: 'center' }}>
-          <Svg width={144} height={144} viewBox="0 0 144 144" style={StyleSheet.absoluteFill} aria-hidden>
-            <Circle cx={72} cy={72} r={62} stroke="#49443D" strokeWidth={4} fill="none" />
-            <Circle cx={72} cy={72} r={62} stroke="#F2AD8D" strokeWidth={4} fill="none" strokeLinecap="round" strokeDasharray={`${390 * progress.percentage / 100} 390`} transform="rotate(-90 72 72)" />
-            <Path d="M21 24v10m-5-5h10M122 112v8m-4-4h8" stroke="#F2AD8D" strokeWidth={2} strokeLinecap="round" />
-          </Svg>
-          <StageSymbol kind="star" color="#F2AD8D" /><Label style={{ color: '#FFF8F0', fontSize: 32, lineHeight: 42, fontWeight: '700' }}>{progress.next}<Label style={{ color: '#D3C8BA', fontSize: 13 }}> 문장</Label></Label>
-        </View>
-        <Label style={{ color: '#FFF8F0', fontSize: 20, fontWeight: '600' }}>{stageNames[currentLevel - 1] ?? '계속되는 나의 여정'}</Label>
-        <Label style={{ color: '#D3C8BA', fontSize: 13 }}>완벽한 내 문장 {remembered} / {progress.next} · {progress.percentage}%</Label>
+      <View style={map.heroTop}>
+        <View style={map.levelTag}><Label style={map.tagText}>현재 레벨 {currentLevel}</Label></View>
+        <Label style={map.heroDetail}>배지 {cleared.length}개 획득</Label>
       </View>
-      <Button icon="arrow" title="오늘의 여정 이어가기" onPress={() => cards.length ? router.push('/practice') : router.push('/create')} />
+      <View style={map.heroContent}>
+        <GoalBadge level={earnedLevel} status="earned" size={80} />
+        <Label accessibilityRole="header" style={map.heroTitle}>{earnedLevel.title}</Label>
+        <Label style={map.heroDetail}>배지 · {earnedLevel.badgeName}</Label>
+      </View>
+      <View style={map.nextGoal}>
+        <Label style={map.heroDetail}>다음 목표 · 레벨 {nextLevel.number}</Label>
+        <Label style={map.nextTitle}>{nextLevel.title}</Label>
+        <View style={map.goalProgressRow}>
+          <Label style={map.heroDetail}>기억한 문장 {remembered} / {nextLevel.target}</Label>
+          <Label style={map.goalPercentage}>{percentage}%</Label>
+        </View>
+        <View accessibilityRole="progressbar" accessibilityLabel="다음 목표 진행률"
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage} style={map.progressTrack}>
+          <View style={[map.progressFill, { width: `${percentage}%` }]} />
+        </View>
+      </View>
+      <Button icon="arrow" title="오늘의 여정 이어가기"
+        onPress={() => router.dismissTo({ pathname: '/(tabs)/home', params: { resumeReview: '1' } })} />
     </View>
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}><Label style={{ fontWeight: '700', fontSize: 17 }}>나의 스테이지</Label><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="flame" size={16} color={c.muted} /><Label style={{ color: c.muted, fontSize: 12 }}>연속 {streak.current}일</Label></View></View>
+    <View style={map.levelsHeader}>
+      <Label accessibilityRole="header" style={map.levelsHeading}>나의 레벨</Label>
+      <View style={map.inlineRow}>
+        <Icon name="flame" size={16} color={c.muted} />
+        <Label style={[map.detailText, { color: c.muted }]}>연속 {streak.current}일</Label>
+      </View>
+    </View>
     <View style={{ paddingTop: 12 }}>
-      {progress.goals.map((goal, index) => {
-        const cleared = progress.cleared.includes(goal), current = goal === progress.next, right = index % 2 === 1;
-        const color = cleared || current ? '#573C2B' : c.muted;
-        return <View key={goal} accessible accessibilityLabel={`레벨 ${index + 1}, ${goal}문장, ${cleared ? '클리어' : current ? '현재 도전 중' : '다음 목표'}`} style={{ minHeight: 164 }}>
-          {index < progress.goals.length - 1 && <Svg width="100%" height={164} viewBox="0 0 320 164" preserveAspectRatio="none" style={{ position: 'absolute', top: 44 }} aria-hidden><Path d={right ? 'M240 0C240 82 80 82 80 164' : 'M80 0C80 82 240 82 240 164'} fill="none" stroke={cleared ? '#DBA584' : c.border} strokeWidth={4} strokeDasharray={cleared ? undefined : '6 9'} strokeLinecap="round" /></Svg>}
+      {levels.map((level, index) => {
+        const earned = level.number <= currentLevel;
+        const status = earned ? 'earned' : level.number === nextLevel.number ? 'target' : 'locked';
+        const statusLabel = earned ? '획득' : status === 'target' ? '도전 중' : '잠김';
+        const targetLabel = level.target === 0 ? '학습 시작' : `${level.target}문장`;
+        const right = index % 2 === 1;
+        const textAlign = right ? 'right' : 'left';
+        return <View key={level.target} accessible
+          accessibilityLabel={`레벨 ${level.number}, ${level.title}, ${targetLabel}, ${level.badgeName} 배지, ${statusLabel}`}
+          style={map.levelRow}>
+          {index < levels.length - 1 && <Svg width="100%" height={164} viewBox="0 0 320 164" preserveAspectRatio="none" style={map.connector} aria-hidden>
+            <Path d={right ? 'M240 0C240 82 80 82 80 164' : 'M80 0C80 82 240 82 240 164'} fill="none"
+              stroke={earned ? '#DBA584' : c.border} strokeWidth={4} strokeDasharray={earned ? undefined : '6 9'} strokeLinecap="round" />
+          </Svg>}
           <View style={{ flexDirection: right ? 'row-reverse' : 'row', alignItems: 'center' }}>
-            <View style={{ width: '50%', alignItems: 'center' }}>
-              {current && <View style={[map.youTag, { backgroundColor: c.ink }]}><Label style={{ color: c.background, fontSize: 10, fontWeight: '700', lineHeight: 18 }}>지금 여기</Label></View>}
-              <View style={{ width: 88, height: 88, borderRadius: 44, padding: 6, borderWidth: current ? 2 : 1, borderColor: current ? '#D99D7B' : c.border, backgroundColor: c.background }}>
-                <View style={{ flex: 1, borderRadius: 38, alignItems: 'center', justifyContent: 'center', backgroundColor: cleared ? '#EACDA5' : current ? '#F2AD8D' : c.card, borderBottomWidth: 5, borderBottomColor: cleared ? '#CFAD7E' : current ? '#D9916C' : c.border }}><StageSymbol kind={cleared ? 'check' : current ? 'star' : 'lock'} color={color} /></View>
-              </View>
+            <View style={map.badgeColumn}>
+              <GoalBadge level={level} status={status} />
             </View>
-            <View style={{ width: '50%', gap: 3, alignItems: right ? 'flex-end' : 'flex-start', paddingHorizontal: 6 }}>
-              <Label style={{ fontSize: 10, color: c.muted, fontWeight: '700', letterSpacing: 1.4 }}>LEVEL {(index + 1).toString().padStart(2, '0')}</Label>
-              <Label style={{ fontSize: 23, lineHeight: 30, fontWeight: '700', color: current || cleared ? c.ink : c.muted }}>{goal}문장</Label>
-              <Label style={{ fontSize: 11, color: c.muted }}>{cleared ? '클리어 완료' : current ? '지금 도전 중' : stageNames[index] ?? '새로운 도전'}</Label>
+            <View style={[map.levelDetails, { alignItems: right ? 'flex-end' : 'flex-start' }]}>
+              <Label style={[map.levelNumber, { color: c.muted }]}>레벨 {level.number}</Label>
+              <Label style={[map.levelTitle, { textAlign }]}>{level.title}</Label>
+              <Label style={map.levelTarget}>{targetLabel}</Label>
+              <Label style={[map.detailText, { color: c.muted, textAlign }]}>{level.badgeName} 배지 · {statusLabel}</Label>
             </View>
           </View>
         </View>;
       })}
     </View>
-    <Panel><View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><Icon name="flag" color={c.ink} /><Label style={{ fontWeight: '600', flex: 1 }}>쌓아온 성취는 그대로</Label></View><Label style={{ color: c.muted, fontSize: 13 }}>달성한 스테이지는 카드가 줄어도 유지돼요. 나만의 속도로 다음 목표를 향해 가세요.</Label><Label style={{ color: c.muted, fontSize: 12 }}>연속 학습 {streak.current}일 · 최장 {streak.longest}일</Label></Panel>
+    <Panel>
+      <View style={map.inlineRow}><Icon name="flag" color={c.ink} /><Label style={map.levelsHeading}>나의 기록</Label></View>
+      <Label style={[map.detailText, { color: c.muted }]}>획득한 배지는 문장을 삭제한 뒤에도 목표 지도에 표시돼요.</Label>
+      <Label style={[map.detailText, { color: c.muted }]}>최장 연속 학습 {streak.longest}일</Label>
+    </Panel>
   </Screen>;
 }
+
 const map = StyleSheet.create({
-  hero: { backgroundColor: '#2C2B27', borderRadius: 28, padding: 22, gap: 24 },
-  heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  hero: { backgroundColor: '#2C2B27', borderRadius: 28, padding: 22, gap: 16 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   levelTag: { backgroundColor: '#454039', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
-  tagText: { color: '#F2AD8D', fontSize: 11, lineHeight: 18, letterSpacing: 1, fontWeight: '700' },
-  youTag: { position: 'absolute', top: -23, paddingHorizontal: 12, paddingVertical: 3, borderRadius: 9, zIndex: 1 },
+  tagText: { color: '#F2AD8D', fontSize: 12, lineHeight: 18, fontWeight: '700' },
+  heroContent: { alignItems: 'center', gap: 6 },
+  heroTitle: { color: '#FFF8F0', fontSize: 26, lineHeight: 34, fontWeight: '700', textAlign: 'center' },
+  heroDetail: { color: '#D3C8BA', fontSize: 13, lineHeight: 20 },
+  nextGoal: { backgroundColor: '#393631', borderRadius: 16, padding: 14, gap: 4 },
+  nextTitle: { color: '#FFF8F0', fontSize: 17, lineHeight: 24, fontWeight: '700' },
+  goalProgressRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 4 },
+  goalPercentage: { color: '#F2AD8D', fontSize: 13, lineHeight: 20, fontWeight: '700' },
+  progressTrack: { height: 6, borderRadius: 3, backgroundColor: '#595147', overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 3, backgroundColor: '#F2AD8D' },
+  levelsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  levelsHeading: { fontSize: 17, lineHeight: 24, fontWeight: '700' },
+  inlineRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  levelRow: { minHeight: 164 },
+  connector: { position: 'absolute', top: 44 },
+  badgeColumn: { width: '50%', alignItems: 'center' },
+  levelDetails: { width: '50%', gap: 3, paddingHorizontal: 6 },
+  levelNumber: { fontSize: 12, lineHeight: 18, fontWeight: '700' },
+  levelTitle: { fontSize: 17, lineHeight: 24, fontWeight: '700' },
+  levelTarget: { fontSize: 15, lineHeight: 22, fontWeight: '600' },
+  detailText: { fontSize: 12, lineHeight: 18 },
 });

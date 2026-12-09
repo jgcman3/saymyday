@@ -15,10 +15,17 @@ export function FloatingBack({ onPress, disabled = false }: { onPress(): void; d
     <Icon name="logout" size={24} color={c.background} />
   </Pressable>;
 }
-export function Screen({ children, onBack, backDisabled }: PropsWithChildren<{ onBack?(): void; backDisabled?: boolean }>) {
+export function Screen({ children, onBack, backDisabled, scrollEnabled, bounces }: PropsWithChildren<{
+  onBack?(): void;
+  backDisabled?: boolean;
+  scrollEnabled?: boolean;
+  bounces?: boolean;
+}>) {
   const c = usePalette(); const bottomInset = useContext(ScreenBottomInset); const insets = useSafeAreaInsets();
   return <View style={{ flex: 1, backgroundColor: c.background }}>
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.screen, { paddingTop: Math.max(28, insets.top + 12), paddingBottom: Math.max(36, bottomInset, onBack ? insets.bottom + 96 : 0) }]} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+    <ScrollView style={{ flex: 1 }} scrollEnabled={scrollEnabled} bounces={bounces}
+      contentContainerStyle={[styles.screen, { paddingTop: Math.max(28, insets.top + 12), paddingBottom: Math.max(36, bottomInset, onBack ? insets.bottom + 96 : 0) }]}
+      keyboardShouldPersistTaps="handled">{children}</ScrollView>
     {onBack && <FloatingBack onPress={onBack} disabled={backDisabled} />}
   </View>;
 }

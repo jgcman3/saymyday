@@ -1,42 +1,171 @@
-import { getCreationInput, clearCreationInput } from '../lib/creation-input';
-import { useEffect, useState } from 'react';
-import { TextInput } from 'react-native';
+import { clearCreationInput, consumeCreationRecording, getCreationInput, registrationLimitReached } from '../lib/creation-input';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, TextInput, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { useApp } from '../lib/state';
 import { api, supabase } from '../lib/supabase';
+import { useRegistrationQuota } from '../lib/registration-quota';
 import { Button, Label, Panel, Screen, styles, usePalette } from '../components/ui';
 import { HoldToRecord } from '../components/hold-to-record';
+import { Icon } from '../components/icon';
+import { LaunchScreen } from '../components/launch-screen';
 import type { Preview } from '../../../../packages/contracts';
 export default function Create() {
-  const { profile, refresh } = useApp(); const c = usePalette();
+  const { profile, ready, cards, refresh, setReviewAfterRegistration } = useApp(); const c = usePalette();
+  const { quota, remaining, reload } = useRegistrationQuota();
+  const quotaLoading = quota === undefined;
+  const quotaExhausted = remaining === 0;
   const [source, setSource] = useState(getCreationInput); const [preview, setPreview] = useState<Preview | null>(null);
-  const [recordingBusy, setRecordingBusy] = useState(false);
+  const [selectedAnswerIndex, setSelectedAnswerIndex] = useState(0);
+  const [showManualInput, setShowManualInput] = useState(false);
   const [busy, setBusy] = useState(false); const [message, setMessage] = useState('');
   const [requestId, setRequestId] = useState(randomUUID);
-  useEffect(() => { clearCreationInput(); }, []);
+  const submitting = useRef(false);
+  const recordOnEntry = useRef(false);
+  useEffect(() => {
+    clearCreationInput();
+    recordOnEntry.current = consumeCreationRecording();
+  }, []);
+  const consumeAutoStart = useCallback(() => {
+    if (quotaLoading || quotaExhausted) return false;
+    const requested = recordOnEntry.current;
+    recordOnEntry.current = false;
+    return requested;
+  }, [quotaLoading, quotaExhausted]);
+  function showError(text: string) {
+    setMessage(text);
+    if (text === registrationLimitReached) void reload();
+  }
+  if (!ready) return <LaunchScreen />;
   if (!profile) return <Redirect href="/" />;
-  async function translate() {
+  const answers = preview ? [preview.answer, ...(preview.alternatives ?? [])] : [];
+  const feedback = quotaExhausted ? registrationLimitReached
+    : message === registrationLimitReached && remaining ? '' : message;
+  async function translate(text: string) {
+    const expression = text.trim();
+    if (!expression || submitting.current || quotaLoading || quotaExhausted) return;
+    submitting.current = true;
+    setSource(expression);
     setBusy(true); setMessage('');
     try {
-      const result = await api<Preview | { clarification: string }>({ action: 'preview', source });
-      if ('clarification' in result) { setMessage(result.clarification); return; }
+      const result = await api<Preview | { clarification: string }>({ action: 'preview', source: expression });
+      if ('clarification' in result) {
+        setShowManualInput(true);
+        setMessage(result.clarification);
+        return;
+      }
+      setSelectedAnswerIndex(0);
       setPreview(result); setRequestId(randomUUID());
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
-      setMessage(code === 'quota_exhausted' ? '오늘 담을 수 있는 표현을 모두 담았어요. 내일 이어가요.' : code === 'fixture_phrase_only' ? '로컬 고정 예시: 커피 한 잔 주세요.' : '표현을 만들지 못했어요. 잠시 후 다시 시도해 주세요.');
+      showError(code === 'quota_exhausted' ? registrationLimitReached : code === 'fixture_phrase_only' ? '로컬 고정 예시: 커피 한 잔 주세요.' : '문장을 번역하지 못했어요. 잠시 후 다시 시도해 주세요.');
     }
-    finally { setBusy(false); }
+    finally { submitting.current = false; setBusy(false); }
   }
   async function save() {
-    if (!preview) return;
+    if (!preview || submitting.current) return;
+    submitting.current = true;
     setBusy(true); setMessage('');
     try {
-      const result = await supabase.rpc('save_card', { p_preview: preview.token, p_request: requestId });
-      if (result.error) { setMessage(result.error.message.includes('quota_exhausted') ? '오늘 담을 수 있는 표현을 모두 담았어요. 내일 이어가요.' : '저장하지 못했어요. 다시 시도해 주세요.'); return; }
-      await refresh(); router.replace('/(tabs)/cards');
+      const result = await supabase.rpc('save_card', {
+        p_preview: preview.token, p_request: requestId,
+        ...(selectedAnswerIndex > 0 ? { p_answer_index: selectedAnswerIndex } : {}),
+      });
+      if (result.error) {
+        showError(result.error.message === 'quota_exhausted' ? registrationLimitReached : '저장하지 못했어요. 다시 시도해 주세요.');
+        return;
+      }
+      await refresh();
+      if (typeof result.data === 'string' && !cards.some(card => card.id === result.data)) setReviewAfterRegistration(result.data);
+      router.replace('/(tabs)/cards');
     } catch { setMessage('연결을 확인한 후 다시 시도해 주세요.'); }
-    finally { setBusy(false); }
+    finally { submitting.current = false; setBusy(false); }
   }
-  return <Screen onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/cards')} backDisabled={busy}><Label style={styles.title}>평소에 자주 하는 말은?</Label><Label style={styles.subtitle}>늘 쓰는 표현을 말하거나 적어 주세요. 배우고 싶은 언어로 바꿔 드릴게요.</Label>{!preview ? <><HoldToRecord disabled={busy} onText={setSource} onBusy={setRecordingBusy} onError={setMessage} /><Label style={styles.subtitle}>직접 입력하거나, 인식된 내용을 확인해 주세요.</Label><TextInput accessibilityLabel="원문 표현" editable={!busy && !recordingBusy} multiline value={source} onChangeText={setSource} maxLength={500} placeholder="예: 커피 한 잔 주세요." placeholderTextColor={c.muted} style={[styles.input, { color: c.ink, borderColor: c.border }]} /><Button title={busy ? '표현을 찾고 있어요…' : '학습할 표현 확인하기'} disabled={busy || recordingBusy || !source.trim()} onPress={() => void translate()} /></> : <><Panel><Label style={styles.subtitle}>내 표현</Label><Label>{preview.source}</Label><Label style={styles.subtitle}>학습할 표현</Label><Label style={{ fontSize: 26, lineHeight: 36, fontWeight: '600' }}>{preview.answer}</Label>{!!preview.note && <Label style={styles.subtitle}>{preview.note}</Label>}</Panel><Label style={styles.subtitle}>의미가 맞는지 확인해 주세요. 저장한 표현은 수정할 수 없어요.</Label><Button title={busy ? '저장 중…' : '확인하고 저장하기'} disabled={busy} onPress={() => void save()} /><Button title="원문 다시 입력하기" secondary disabled={busy} onPress={() => setPreview(null)} /></>}{!!message && <Label accessibilityRole="alert">{message}</Label>}</Screen>;
+  return (
+    <Screen onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/cards')} backDisabled={busy}>
+      <Label style={styles.title}>오늘 어떤 말을 하셨나요?</Label>
+      <Label accessibilityLiveRegion="polite" style={styles.subtitle}>
+        {quota ? `오늘 남은 등록 ${remaining}문장 · 하루 ${quota.daily_limit}문장` : '학습할 언어로 문장을 등록하겠습니다.'}
+      </Label>
+      {!preview && !quotaExhausted && <View style={{ gap: 12 }}>
+        <HoldToRecord minimal mode="toggle" consumeAutoStart={consumeAutoStart} suspended={showManualInput}
+          disabled={busy || quotaLoading} onText={text => void translate(text)} onError={showError} />
+        <View style={{ gap: 8 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showManualInput, disabled: busy || quotaLoading }}
+            disabled={busy || quotaLoading}
+            onPress={() => setShowManualInput(open => !open)}
+            style={({ pressed }) => ({ alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, opacity: pressed || busy ? 0.5 : 1 })}
+          >
+            <Label style={{ color: c.muted, fontSize: 14, textDecorationLine: 'underline' }}>
+              {showManualInput ? '입력창 접기' : '직접 입력'}
+            </Label>
+          </Pressable>
+          {showManualInput && <>
+            <TextInput
+              accessibilityLabel="원문 입력"
+              autoFocus
+              editable={!busy && !quotaLoading}
+              multiline
+              blurOnSubmit
+              submitBehavior="blurAndSubmit"
+              returnKeyType="done"
+              value={source}
+              onChangeText={setSource}
+              onSubmitEditing={({ nativeEvent }) => void translate(nativeEvent.text)}
+              maxLength={500}
+              placeholder="예: 커피 한 잔 주세요."
+              placeholderTextColor={c.muted}
+              style={[styles.input, { color: c.ink, borderColor: c.border }]}
+            />
+            <Label style={styles.subtitle}>
+              {Platform.OS === 'web' ? 'Enter를 누르면 번역을 볼 수 있어요.' : '완료를 누르면 번역을 볼 수 있어요.'}
+            </Label>
+          </>}
+        </View>
+        {busy && <Label accessibilityLiveRegion="polite" style={styles.subtitle}>학습할 언어로 바꾸고 있어요…</Label>}
+      </View>}
+      {preview && <>
+        <Panel>
+          <Label style={styles.subtitle}>내 문장</Label>
+          <Label>{preview.source}</Label>
+          <Label style={styles.subtitle}>학습할 문장</Label>
+          {answers.length === 1 ? <Label style={{ fontSize: 26, lineHeight: 36, fontWeight: '600' }}>{preview.answer}</Label>
+            : <View accessibilityRole="radiogroup" accessibilityLabel="학습할 문장 선택" style={{ gap: 8 }}>
+              {answers.map((answer, index) => {
+                const selected = index === selectedAnswerIndex;
+                return <Pressable key={answer} accessibilityRole="radio" accessibilityLabel={index === 0 ? `추천 문장. ${answer}` : answer}
+                  aria-checked={selected} disabled={busy} onPress={() => setSelectedAnswerIndex(index)}
+                  style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52,
+                    paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderRadius: 14,
+                    borderColor: selected ? c.ink : c.border, backgroundColor: selected ? c.background : c.card,
+                    opacity: pressed ? 0.7 : 1 })}>
+                  <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 1,
+                    borderColor: selected ? c.ink : c.muted, backgroundColor: selected ? c.ink : c.card,
+                    alignItems: 'center', justifyContent: 'center' }}>
+                    {selected && <Icon name="check" size={13} color={c.background} />}
+                  </View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    {index === 0 && <Label style={{ color: c.muted, fontSize: 12, lineHeight: 16 }}>추천</Label>}
+                    <Label style={{ fontSize: 18, lineHeight: 26, fontWeight: selected ? '600' : '400' }}>{answer}</Label>
+                  </View>
+                </Pressable>;
+              })}
+            </View>}
+          {!!preview.note && <Label style={styles.subtitle}>{preview.note}</Label>}
+        </Panel>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+          <View style={{ flexBasis: 128, flexGrow: 1 }}>
+            <Button title="원문 수정" secondary disabled={busy} onPress={() => { setShowManualInput(true); setPreview(null); setMessage(''); }} />
+          </View>
+          <View style={{ flexBasis: 128, flexGrow: 1 }}>
+            <Button title={busy ? '저장 중…' : '문장 저장'} disabled={busy} onPress={() => void save()} />
+          </View>
+        </View>
+      </>}
+      {!!feedback && <Label accessibilityRole="alert">{feedback}</Label>}
+    </Screen>
+  );
 }

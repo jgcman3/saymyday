@@ -1,10 +1,16 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type Dispatch, type PropsWithChildren, type SetStateAction } from 'react';
+import { AppState } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
 import type { Card, Profile, StoredStudyEvent } from '../../../../packages/contracts';
+import { localDay } from '../../../../packages/domain';
 import { configured, supabase } from './supabase';
 
-type DailyProgress = { day: string; practiced: number; first_success: number };
-type State = { session: Session | null; ready: boolean; profile: Profile | null; cards: Card[]; events: StoredStudyEvent[]; error: string; daily: DailyProgress[]; peak: number; refresh(): Promise<void> };
+type DailyProgress = { day: string };
+type State = {
+  session: Session | null; ready: boolean; profile: Profile | null; cards: Card[]; events: StoredStudyEvent[];
+  error: string; daily: DailyProgress[]; peak: number; today: string; refresh(): Promise<void>;
+  reviewAfterRegistration: string | null; setReviewAfterRegistration: Dispatch<SetStateAction<string | null>>;
+};
 const Context = createContext<State | null>(null);
 export function StateProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
@@ -15,6 +21,10 @@ export function StateProvider({ children }: PropsWithChildren) {
   const [error, setError] = useState('');
   const [daily, setDaily] = useState<DailyProgress[]>([]);
   const [peak, setPeak] = useState(0);
+  const [reviewAfterRegistration, setReviewAfterRegistration] = useState<string | null>(null);
+  const [now, setNow] = useState(() => new Date());
+  const timezone = profile?.timezone;
+  const today = localDay(now, timezone ?? 'UTC');
   const identity = useRef<string | undefined>(undefined);
   const refreshSequence = useRef(0);
   const refresh = useCallback(async () => {
@@ -25,11 +35,11 @@ export function StateProvider({ children }: PropsWithChildren) {
     const result = await supabase.from('profiles').select('*').eq('id', owner).maybeSingle();
     if (result.error) throw result.error;
     if (!current()) return;
-    if (!result.data) { setProfile(null); return; }
+    if (!result.data) { setProfile(null); setReady(true); return; }
     const allCards: Card[] = [];
     const allEvents: StoredStudyEvent[] = [];
     for (let offset = 0; ; offset += 1000) {
-      const page = await supabase.from('card_variants').select('id,answer,target_language,created_day,created_at,phrases!inner(source)').eq('target_language', result.data.target_language).order('created_at', { ascending: false }).order('id').range(offset, offset + 999);
+      const page = await supabase.from('card_variants').select('id,answer,target_language,created_day,created_at,review_restart_day,phrases!inner(source)').eq('target_language', result.data.target_language).order('created_at', { ascending: false }).order('id').range(offset, offset + 999);
       if (page.error) throw page.error;
       for (const row of page.data) allCards.push({ ...row, source: (row.phrases as unknown as { source: string }).source });
       if (page.data.length < 1000) break;
@@ -42,29 +52,53 @@ export function StateProvider({ children }: PropsWithChildren) {
     }
     const allDays: DailyProgress[] = [];
     for (let offset = 0; ; offset += 1000) {
-      const page = await supabase.from('daily_progress').select('day,practiced,first_success').order('day').range(offset, offset + 999);
+      const page = await supabase.from('daily_progress').select('day').order('day').range(offset, offset + 999);
       if (page.error) throw page.error;
       allDays.push(...page.data);
       if (page.data.length < 1000) break;
     }
-    const milestones = await supabase.from('language_progress').select('peak_remembered').eq('target_language', result.data.target_language).maybeSingle();
+    const milestones = await supabase.rpc('settle_card_reviews');
     if (milestones.error) throw milestones.error;
     if (!current()) return;
-    setDaily(allDays); setPeak(milestones.data?.peak_remembered ?? 0);
-    setProfile(result.data); setCards(allCards); setEvents(allEvents); setError('');
+    setDaily(allDays); setPeak(milestones.data ?? 0); setNow(new Date());
+    setProfile(result.data); setCards(allCards); setEvents(allEvents); setError(''); setReady(true);
   }, [session?.user.id]);
   useEffect(() => {
     if (!configured) return;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
-      if (identity.current !== next?.user.id) { refreshSequence.current++; setProfile(null); setCards([]); setEvents([]); setDaily([]); setPeak(0); setError(''); }
+      if (identity.current !== next?.user.id) {
+        refreshSequence.current++; setProfile(null); setCards([]); setEvents([]); setDaily([]); setPeak(0); setError(''); setReady(false);
+        setReviewAfterRegistration(null);
+      }
       identity.current = next?.user.id;
-      setSession(next); setReady(true);
+      setSession(next);
+      if (!next) setReady(true);
     });
     return () => subscription.unsubscribe();
   }, []);
-  // Fetching external data after authentication is an effect; refresh commits only after network awaits.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { if (session) void refresh().catch(() => setError('데이터를 불러오지 못했어요. 다시 시도해 주세요.')); }, [session, refresh]);
-  return <Context.Provider value={{ session, ready, profile, cards, events, daily, peak, error, refresh }}>{children}</Context.Provider>;
+  useEffect(() => {
+    // Fetching external data after authentication is an effect; refresh commits only after network awaits.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (session) void refresh().catch(() => {
+      if (identity.current !== session.user.id) return;
+      setError('데이터를 불러오지 못했어요. 다시 시도해 주세요.'); setReady(true);
+    });
+  }, [session, refresh]);
+  useEffect(() => {
+    if (!timezone) return;
+    const updateDay = () => {
+      const current = new Date();
+      if (localDay(current, timezone) === today) return;
+      setNow(current);
+      void refresh().catch(() => {});
+    };
+    const clock = setInterval(updateDay, 60_000);
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') updateDay();
+    });
+    return () => { clearInterval(clock); subscription.remove(); };
+  }, [refresh, timezone, today]);
+  return <Context.Provider value={{ session, ready, profile, cards, events, daily, peak, today, error, refresh,
+    reviewAfterRegistration, setReviewAfterRegistration }}>{children}</Context.Provider>;
 }
 export function useApp() { const state = useContext(Context); if (!state) throw new Error('Missing StateProvider'); return state; }
