@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { AppState, Pressable } from 'react-native';
 import type { TodayLearningProgress } from '../../../../../packages/contracts';
+import { GoalLevelPin } from '../../components/achievement-ornaments';
 import { DailyLearning } from '../../components/daily-learning';
 import { Icon } from '../../components/icon';
 import { StudySummary } from '../../components/study-summary';
@@ -11,7 +12,7 @@ import { useApp } from '../../lib/state';
 import { useReviewCompletion, useReviewSession } from '../../lib/review-session';
 import { supabase } from '../../lib/supabase';
 import { Button, Label, Screen, styles, usePalette } from '../../components/ui';
-import { goalProgress, streakProgress } from '../../../../../packages/domain/progress';
+import { goalProgress, streakProgress, streakTitleProgress } from '../../../../../packages/domain/progress';
 import { classifyCards, practiceQueue, todayReplayQueue } from '../../../../../packages/domain/practice';
 
 export default function Home() {
@@ -84,16 +85,19 @@ function HomeReview({ today, includePracticed, learning, refreshLearning }: {
     if (canReplay) restart();
   }, [canReplay, restart, resumeReview]));
   const streak = streakProgress(daily.map(day => day.day), today);
-  const { nextLevel, percentage } = goalProgress(items.filter(item => item.study.remembered).length, peak);
+  const { currentTitle } = streakTitleProgress(streak.longest);
+  const { currentLevel, levels } = goalProgress(items.filter(item => item.study.remembered).length, peak);
+  const earnedLevel = levels[currentLevel - 1];
   const header = <>
-    <StudySummary streak={streak.current} practicedToday={streak.practicedToday} onStreakPress={() => router.push('/streak-map')} trailing={
-      <Pressable accessibilityRole="button" accessibilityLabel={`목표 지도, ${nextLevel.title}, 진행률 ${percentage}%`}
+    <StudySummary streak={streak.current} practicedToday={streak.practicedToday} streakTitle={currentTitle} onStreakPress={() => router.push('/streak-map')} trailing={
+      <Pressable accessibilityRole="button"
+        accessibilityLabel={`목표 지도, 레벨 ${earnedLevel.number} ${earnedLevel.title} 획득`}
         onPress={() => router.push('/goals')}
         style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end',
           flexShrink: 1, minWidth: 0, gap: 6, opacity: pressed ? 0.65 : 1 })}>
-        <Label numberOfLines={1} style={{ color: c.muted, fontSize: 13, lineHeight: 20, flexShrink: 1, minWidth: 0 }}>{nextLevel.title}</Label>
-        <Label numberOfLines={1} style={{ fontSize: 16, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] }}>{percentage}%</Label>
-        <Icon name="chevron" size={14} color={c.muted} />
+        <GoalLevelPin level={earnedLevel} />
+        <Label numberOfLines={2} style={{ minWidth: 0, flexShrink: 1, fontSize: 14, lineHeight: 19, fontWeight: '600' }}>{earnedLevel.title}</Label>
+        <Icon name="chevron" size={13} color={c.muted} />
       </Pressable>
     } />
     <DailyLearning progress={learning} homeReviewed={homeReviewed}

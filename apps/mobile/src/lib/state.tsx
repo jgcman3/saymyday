@@ -1,14 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type Dispatch, type PropsWithChildren, type SetStateAction } from 'react';
 import { AppState } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
-import type { Card, Profile, StoredStudyEvent } from '../../../../packages/contracts';
+import type { Card, Profile, StoredStudyEvent, TargetLanguage } from '../../../../packages/contracts';
 import { localDay } from '../../../../packages/domain';
+import { goalProgress, streakProgress, streakTitleProgress, type GoalLevel, type StreakTitle } from '../../../../packages/domain/progress';
 import { configured, supabase } from './supabase';
 
 type DailyProgress = { day: string };
+export type EntryAchievements = {
+  id: number;
+  userId: string;
+  language: TargetLanguage;
+  level: GoalLevel;
+  title?: StreakTitle;
+};
 type State = {
   session: Session | null; ready: boolean; profile: Profile | null; cards: Card[]; events: StoredStudyEvent[];
   error: string; daily: DailyProgress[]; peak: number; today: string; refresh(): Promise<void>;
+  entryAchievements: EntryAchievements | null;
   reviewAfterRegistration: string | null; setReviewAfterRegistration: Dispatch<SetStateAction<string | null>>;
 };
 const Context = createContext<State | null>(null);
@@ -21,12 +30,15 @@ export function StateProvider({ children }: PropsWithChildren) {
   const [error, setError] = useState('');
   const [daily, setDaily] = useState<DailyProgress[]>([]);
   const [peak, setPeak] = useState(0);
+  const [entryAchievements, setEntryAchievements] = useState<EntryAchievements | null>(null);
   const [reviewAfterRegistration, setReviewAfterRegistration] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const timezone = profile?.timezone;
   const today = localDay(now, timezone ?? 'UTC');
   const identity = useRef<string | undefined>(undefined);
   const refreshSequence = useRef(0);
+  const entryPending = useRef(true);
+  const wasBackgrounded = useRef(false);
   const refresh = useCallback(async () => {
     const owner = session?.user.id;
     if (!owner) return;
@@ -60,7 +72,18 @@ export function StateProvider({ children }: PropsWithChildren) {
     const milestones = await supabase.rpc('settle_card_reviews');
     if (milestones.error) throw milestones.error;
     if (!current()) return;
-    setDaily(allDays); setPeak(milestones.data ?? 0); setNow(new Date());
+    const observedAt = new Date();
+    const rememberedPeak = milestones.data ?? 0;
+    if (entryPending.current) {
+      entryPending.current = false;
+      const date = localDay(observedAt, result.data.timezone);
+      const { longest } = streakProgress(allDays.map(day => day.day), date);
+      const { currentTitle } = streakTitleProgress(longest);
+      const { currentLevel, levels } = goalProgress(0, rememberedPeak);
+      setEntryAchievements({ id: sequence, userId: owner, language: result.data.target_language,
+        level: levels[currentLevel - 1], title: currentTitle });
+    }
+    setDaily(allDays); setPeak(rememberedPeak); setNow(observedAt);
     setProfile(result.data); setCards(allCards); setEvents(allEvents); setError(''); setReady(true);
   }, [session?.user.id]);
   useEffect(() => {
@@ -68,6 +91,9 @@ export function StateProvider({ children }: PropsWithChildren) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
       if (identity.current !== next?.user.id) {
         refreshSequence.current++; setProfile(null); setCards([]); setEvents([]); setDaily([]); setPeak(0); setError(''); setReady(false);
+        entryPending.current = true;
+        wasBackgrounded.current = false;
+        setEntryAchievements(null);
         setReviewAfterRegistration(null);
       }
       identity.current = next?.user.id;
@@ -86,19 +112,25 @@ export function StateProvider({ children }: PropsWithChildren) {
   }, [session, refresh]);
   useEffect(() => {
     if (!timezone) return;
-    const updateDay = () => {
+    const updateDay = (entering = false) => {
       const current = new Date();
-      if (localDay(current, timezone) === today) return;
-      setNow(current);
+      const dayChanged = localDay(current, timezone) !== today;
+      if (!dayChanged && !entering) return;
+      if (dayChanged) setNow(current);
       void refresh().catch(() => {});
     };
-    const clock = setInterval(updateDay, 60_000);
+    const clock = setInterval(() => updateDay(), 60_000);
     const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') updateDay();
+      if (state === 'background') wasBackgrounded.current = true;
+      if (state !== 'active') return;
+      const entering = wasBackgrounded.current;
+      wasBackgrounded.current = false;
+      if (entering) entryPending.current = true;
+      updateDay(entering);
     });
     return () => { clearInterval(clock); subscription.remove(); };
   }, [refresh, timezone, today]);
-  return <Context.Provider value={{ session, ready, profile, cards, events, daily, peak, today, error, refresh,
+  return <Context.Provider value={{ session, ready, profile, cards, events, daily, peak, today, error, refresh, entryAchievements,
     reviewAfterRegistration, setReviewAfterRegistration }}>{children}</Context.Provider>;
 }
 export function useApp() { const state = useContext(Context); if (!state) throw new Error('Missing StateProvider'); return state; }

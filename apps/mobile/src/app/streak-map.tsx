@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { streakProgress, streakTitleProgress, streakTitles } from '../../../../packages/domain/progress';
+import { StreakOrnament } from '../components/achievement-ornaments';
 import { Icon } from '../components/icon';
 import { LaunchScreen } from '../components/launch-screen';
 import { Button, Label, Panel, Screen, styles, usePalette } from '../components/ui';
@@ -58,7 +59,8 @@ export default function StreakMap() {
   return <Screen onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/me')}>
     <Label accessibilityRole="header" style={styles.title}>연속 지도</Label>
     <View style={map.hero}>
-      <View style={map.flame}><Icon name="flame" size={30} color="#F2AD8D" /></View>
+      {currentTitle ? <StreakOrnament days={currentTitle.days} size={56} onDark /> :
+        <View style={map.flame}><Icon name="flame" size={30} color="#F2AD8D" /></View>}
       <View style={map.heroRecord}>
         <Label accessibilityRole="header" style={map.heroTitle}>{displayTitle}</Label>
         <Label style={map.detail}>최장 연속 {streak.longest}일</Label>

@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { useState } from 'react';
 import { useApp } from '../../lib/state';
 import { supabase } from '../../lib/supabase';
+import { StreakOrnament } from '../../components/achievement-ornaments';
 import { Label, Panel, Screen, usePalette } from '../../components/ui';
 import { Icon, type IconName } from '../../components/icon';
 import { streakProgress, streakTitleProgress } from '../../../../../packages/domain/progress';
@@ -15,13 +16,14 @@ function MenuRow({ title, icon, onPress }: { title: string; icon: IconName; onPr
 export default function Me() {
   const { profile, daily, today } = useApp(); const c = usePalette(); const [error, setError] = useState('');
   const { longest } = streakProgress(daily.map(day => day.day), today);
-  const { displayTitle } = streakTitleProgress(longest);
+  const { currentTitle, displayTitle } = streakTitleProgress(longest);
   return <Screen>
     <Panel>
       <View accessible accessibilityLabel={`연속 학습 호칭, ${displayTitle}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: c.accent }}>
-          <Icon name="flame" size={19} color="#2C2B27" />
-        </View>
+        {currentTitle ? <StreakOrnament days={currentTitle.days} size={36} /> :
+          <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="flame" size={19} color={c.muted} />
+          </View>}
         <View style={{ flex: 1, gap: 2 }}>
           <Label style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>연속 학습 호칭</Label>
           <Label style={{ fontSize: 18, lineHeight: 25, fontWeight: '700' }}>{displayTitle}</Label>

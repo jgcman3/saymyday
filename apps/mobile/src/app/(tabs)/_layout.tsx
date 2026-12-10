@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal, Pressable, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../components/icon';
 import { LaunchScreen } from '../../components/launch-screen';
@@ -31,7 +31,13 @@ export default function TabLayout() {
   if (!ready) return <LaunchScreen />;
   if (!session || !profile) return <Redirect href="/" />;
   function toggleButton(expanded: boolean) {
-    return <Pressable accessibilityRole="button" accessibilityLabel={expanded ? '메뉴 닫기' : '메뉴 열기'} aria-expanded={expanded} onPress={() => setOpen(!expanded)} style={({ pressed }) => ({ width: triggerSize, height: triggerSize, borderRadius: triggerSize / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: c.ink, opacity: pressed ? 0.8 : 1, borderWidth: 1, borderColor: c.border })}>
+    return <Pressable accessibilityRole="button" accessibilityLabel={expanded ? '메뉴 닫기' : '메뉴 열기'} aria-expanded={expanded}
+      onPress={() => setOpen(!expanded)}
+      style={({ pressed }) => [
+        menuStyles.trigger,
+        { backgroundColor: c.ink, borderColor: c.border },
+        pressed && menuStyles.triggerPressed,
+      ]}>
       <Icon name={expanded ? 'cross' : 'menu'} color={c.background} size={24} />
     </Pressable>;
   }
@@ -71,3 +77,28 @@ export default function TabLayout() {
     </Modal>
   </View></ScreenBottomInset.Provider>;
 }
+
+const menuStyles = StyleSheet.create({
+  trigger: {
+    width: triggerSize,
+    height: triggerSize,
+    borderRadius: triggerSize / 2,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: [
+      { offsetX: 0, offsetY: 2, color: 'rgba(0,0,0,0.20)' },
+      { offsetX: 0, offsetY: 5, blurRadius: 12, color: 'rgba(0,0,0,0.22)' },
+      { offsetX: 0, offsetY: 3, blurRadius: 5, color: 'rgba(255,255,255,0.34)', inset: true },
+      { offsetX: 0, offsetY: -3, blurRadius: 6, color: 'rgba(0,0,0,0.22)', inset: true },
+    ],
+  },
+  triggerPressed: {
+    transform: [{ translateY: 2 }],
+    boxShadow: [
+      { offsetX: 0, offsetY: 1, blurRadius: 4, color: 'rgba(0,0,0,0.18)' },
+      { offsetX: 0, offsetY: 1, blurRadius: 3, color: 'rgba(255,255,255,0.20)', inset: true },
+      { offsetX: 0, offsetY: -2, blurRadius: 4, color: 'rgba(0,0,0,0.22)', inset: true },
+    ],
+  },
+});

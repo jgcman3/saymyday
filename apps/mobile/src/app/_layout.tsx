@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
+import { AchievementCelebration } from '../components/achievement-celebration';
 import { LaunchScreen } from '../components/launch-screen';
 import { StateProvider } from '../lib/state';
 import { usePalette } from '../components/ui';
@@ -33,5 +34,6 @@ export default function RootLayout() {
       </Stack>
     </View>
     {showLaunch && <View accessibilityViewIsModal style={StyleSheet.absoluteFill}><LaunchScreen /></View>}
+    {!showLaunch && <AchievementCelebration />}
   </View></StateProvider>;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailyLearningProgress, goalProgress, streakProgress } from '../../packages/domain/progress';
+import { dailyLearningProgress, goalProgress, streakProgress, streakTitles } from '../../packages/domain/progress';
 describe('progress history', () => {
   it('weights daily goals evenly and counts partial registration up to five sentences', () => {
     expect(dailyLearningProgress(0, false)).toEqual({ registeredTowardGoal: 0, percentage: 0 });
@@ -45,6 +45,14 @@ describe('progress history', () => {
     const progress = goalProgress(2100, 2200);
     expect(progress.nextLevel).toMatchObject({ number: 27, target: 2300, badgeName: '레벨 27 메달' });
     expect(progress.cleared.slice(-3)).toEqual([2000, 2100, 2200]);
+  });
+  it('gives each streak title and level its own celebration message', () => {
+    const { levels } = goalProgress(2200, 0);
+    const milestones = [...streakTitles, ...levels];
+    const messages = milestones.map(({ celebration }) => celebration.message.trim());
+    expect(messages).not.toContain('');
+    expect(new Set(messages).size).toBe(milestones.length);
+    expect(levels.every(({ celebration }) => celebration.tip.trim().length > 0)).toBe(true);
   });
   it('counts success or failure days, keeping yesterday active until today ends', () => {
     expect(streakProgress(['2026-12-01', '2026-12-02', '2026-12-02'], '2026-12-03')).toEqual({ current: 2, longest: 2, practicedToday: false });
