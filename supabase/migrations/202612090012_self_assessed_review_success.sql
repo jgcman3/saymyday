@@ -1,8 +1,5 @@
 begin;
 
-lock table public.profiles in exclusive mode;
-lock table public.study_events in share row exclusive mode;
-
 -- Track days practiced for streaks. Preserve the retired aggregates for existing records.
 create or replace function public.aggregate_study(e public.study_events) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -40,18 +37,6 @@ begin
   end loop;
 
   update public.profiles set reviews_settled_through=p_through where id=p_user;
-end $$;
-
--- Rebuild current stages with the new rule while retaining saved attempts and goal history.
-update public.card_memory m set success_days='{}',remembered=false,due_day=coalesce(c.review_restart_day,c.created_day)
-  from public.card_variants c where m.card_id=c.id;
-update public.profiles set reviews_settled_through=null where reviews_settled_through is not null;
-do $$
-declare p record;
-begin
-  for p in select id,timezone from public.profiles loop
-    perform public.settle_card_reviews_through(p.id,(now() at time zone p.timezone)::date-1);
-  end loop;
 end $$;
 
 commit;

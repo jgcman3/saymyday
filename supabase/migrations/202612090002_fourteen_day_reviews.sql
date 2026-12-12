@@ -1,6 +1,4 @@
 begin;
-lock table public.study_events in share row exclusive mode;
-
 -- Keep this transition in sync with projectStudy in packages/domain/index.ts.
 create or replace function public.advance_card_memory(c public.card_variants, e public.study_events, eligible boolean) returns void
 language plpgsql set search_path = '' as $$
@@ -45,26 +43,5 @@ begin
   insert into public.language_progress values(c.user_id,c.target_language,total)
     on conflict(user_id,target_language) do update set peak_remembered=greatest(public.language_progress.peak_remembered,excluded.peak_remembered);
 end $$;
-
--- Replay the schedule without adding to the daily progress ledger.
-update public.card_memory m set success_days='{}',remembered=false,due_day=c.created_day
-  from public.card_variants c where m.card_id=c.id;
-do $$
-declare replay record;
-begin
-  for replay in
-    select c as card, e as event,
-      row_number() over (partition by e.card_id,e.day order by e.created_at,e.id)=1
-        and e.success and not e.exposed as recalled
-    from public.study_events e join public.card_variants c on c.id=e.card_id
-    order by e.created_at,e.id
-  loop
-    perform public.advance_card_memory(replay.card,replay.event,replay.recalled);
-  end loop;
-end $$;
-
-insert into public.language_progress(user_id,target_language,peak_remembered)
-  select user_id,target_language,count(*)::int from public.card_memory where remembered group by user_id,target_language
-  on conflict(user_id,target_language) do update set peak_remembered=greatest(public.language_progress.peak_remembered,excluded.peak_remembered);
 
 commit;

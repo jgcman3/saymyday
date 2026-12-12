@@ -222,73 +222,73 @@ export function streakProgress(days: readonly string[], today: string) {
 
 export const streakTitles = [
   {
-    days: 3, name: '연습을 이어가는 사람',
+    days: 3, name: '작심삼일 졸업생',
     celebration: {
       message: '첫날의 마음을 사흘 동안 꾸준히 실천했어요. 매일 한 문장씩 익히며 내디딘 첫걸음을 축하해요.',
     },
   },
   {
-    days: 7, name: '꾸준한 학습자',
+    days: 7, name: '일주일 개근생',
     celebration: {
       message: '하루씩 낸 시간이 꼬박 일주일의 기록이 됐어요. 매일 나를 위해 배울 시간을 챙긴 게 참 멋져요.',
     },
   },
   {
-    days: 10, name: '습관을 만든 사람',
+    days: 10, name: '입 풀린 연습생',
     celebration: {
       message: '열흘 동안 쌓은 연습이 좋은 습관이 됐어요. 마음먹은 일을 일상에 자리 잡게 한 끈기가 돋보이는 기록이에요.',
     },
   },
   {
-    days: 20, name: '학습이 일상인 사람',
+    days: 20, name: '입에 시동 걸림',
     celebration: {
       message: '스무 날 동안 연습을 일상의 일부로 지켜 왔어요. 다른 일들 사이에서도 배움에 시간을 내 온 꾸준함을 축하해요.',
     },
   },
   {
-    days: 30, name: '한 달을 채운 사람',
+    days: 30, name: '혼잣말도 외국어',
     celebration: {
       message: '하루씩 이어 온 연습이 어느새 한 달을 채웠어요. 시작하던 날의 내가 오늘의 기록을 본다면 정말 뿌듯해할 거예요.',
     },
   },
   {
-    days: 40, name: '매일의 실천가',
+    days: 40, name: '머릿속 자막 켜짐',
     celebration: {
       message: '마흔 날 동안 스스로 정한 연습을 이어 왔어요. 특별한 일이 없는 평범한 날에도 꾸준히 해낸 연습이라 더 뜻깊어요.',
     },
   },
   {
-    days: 50, name: '꾸준함의 달인',
+    days: 50, name: '뇌보다 빠른 입',
     celebration: {
       message: '쉰 날 동안 연습을 이어 온 건 정말 큰 성취예요. 배움을 오래 지속할 수 있다는 걸 스스로 보여 줬어요.',
     },
   },
   {
-    days: 100, name: '백일을 지킨 사람',
+    days: 100, name: '꿈에서도 대답함',
     celebration: {
       message: '매일 조금씩 쌓은 연습이 마침내 백일이 됐어요. 기록의 크기만큼이나 그 시간을 묵묵히 이어 온 마음이 멋져요.',
     },
   },
   {
-    days: 200, name: '흔들림 없는 학습자',
+    days: 200, name: '번역기 휴가 중',
     celebration: {
       message: '200일 동안 한결같이 새 언어를 익혀 왔어요. 지금 익숙해진 말 하나하나에 그동안의 노력과 시간이 담겨 있어요.',
     },
   },
   {
-    days: 300, name: '꾸준함의 본보기',
+    days: 300, name: '농담도 수출 중',
     celebration: {
       message: '300일 동안 매일 내 말로 표현할 기회를 만들었어요. 오래 배우는 동안에도 꾸준히 내 속도를 지켜 온 점을 축하해요.',
     },
   },
   {
-    days: 500, name: '습관의 대가',
+    days: 500, name: '수다에 국경 없음',
     celebration: {
       message: '500일 동안 배울 시간을 내 일상에서 소중히 지켜 왔어요. 평소의 말과 생각을 새 언어로 표현해 온 노력이 자랑스러운 기록으로 남았어요.',
     },
   },
   {
-    days: 1000, name: '천일의 전설',
+    days: 1000, name: '레전드',
     celebration: {
       message: '1,000일 동안 새 언어와 함께한 시간을 축하해요. 한 문장씩 내 말로 만들어 온 그 모든 날에 진심으로 박수를 보내요.',
     },
@@ -300,5 +300,5 @@ export type StreakTitle = (typeof streakTitles)[number];
 export function streakTitleProgress(longest: number) {
   const currentTitle = streakTitles.filter(title => title.days <= longest).at(-1);
   const nextTitle = streakTitles.find(title => title.days > longest);
-  return { currentTitle, nextTitle, displayTitle: currentTitle?.name ?? '첫 호칭에 도전 중' };
+  return { currentTitle, nextTitle, displayTitle: currentTitle?.name ?? '첫 칭호에 도전 중' };
 }

@@ -33,6 +33,8 @@ export function useRegistrationQuota() {
   }, [reload]));
 
   const quota = result && result.owner === owner && result.today === today ? result.quota : undefined;
-  const remaining = quota ? Math.max(0, quota.daily_limit - quota.registered) : undefined;
-  return { quota, remaining, reload };
+  const dailyRemaining = quota ? quota.daily_remaining ?? Math.max(0, quota.daily_limit - quota.registered) : undefined;
+  const remaining = dailyRemaining === undefined ? undefined
+    : dailyRemaining + (quota?.signup_remaining ?? 0) + (quota?.invite_remaining ?? 0);
+  return { quota, remaining, dailyRemaining, reload };
 }

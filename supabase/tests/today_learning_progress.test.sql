@@ -5,9 +5,9 @@ select plan(10);
 insert into auth.users(id,email) values
   ('662d578f-5d54-49f3-9ac0-d0c40860edb3','daily-learning@test.invalid'),
   ('842bbbac-9ea6-4cd0-bfcd-52bfaa437f44','other-learner@test.invalid');
-insert into public.profiles(id,source_language,target_language,timezone) values
-  ('662d578f-5d54-49f3-9ac0-d0c40860edb3','ko','en','Asia/Seoul'),
-  ('842bbbac-9ea6-4cd0-bfcd-52bfaa437f44','ko','en','UTC');
+insert into public.profiles(id,source_language,target_language,timezone,friend_name) values
+  ('662d578f-5d54-49f3-9ac0-d0c40860edb3','ko','en','Asia/Seoul','Test learner'),
+  ('842bbbac-9ea6-4cd0-bfcd-52bfaa437f44','ko','en','UTC','Test learner');
 insert into public.quota_ledger(request_id,user_id,day,bucket) values
   (gen_random_uuid(),'662d578f-5d54-49f3-9ac0-d0c40860edb3',(now() at time zone 'Asia/Seoul')::date,'signup'),
   (gen_random_uuid(),'662d578f-5d54-49f3-9ac0-d0c40860edb3',(now() at time zone 'Asia/Seoul')::date,'daily'),

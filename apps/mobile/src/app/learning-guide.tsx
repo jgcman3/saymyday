@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
 import { LearningGuide } from '../components/learning-guide';
+import { useAppLanguage } from '../lib/app-language';
 
 export default function Guide() {
-  return <LearningGuide actionLabel="돌아가기" exitLabel="닫기" onAction={() => {
+  const { t } = useAppLanguage();
+  return <LearningGuide actionLabel={t('돌아가기')} exitLabel={t('닫기')} onAction={() => {
     if (router.canGoBack()) router.back();
     else router.replace('/');
   }} />;

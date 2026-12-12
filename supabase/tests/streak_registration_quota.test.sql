@@ -5,9 +5,10 @@ select plan(18);
 insert into auth.users(id, email) values
   ('11111111-1111-4111-8111-111111111111', 'quota-long-streak@test.invalid'),
   ('22222222-2222-4222-8222-222222222222', 'quota-new-streak@test.invalid');
-insert into public.profiles(id, source_language, target_language, timezone) values
-  ('11111111-1111-4111-8111-111111111111', 'ko', 'en', 'UTC'),
-  ('22222222-2222-4222-8222-222222222222', 'ko', 'en', 'Asia/Seoul');
+insert into public.profiles(id, source_language, target_language, timezone, friend_name) values
+  ('11111111-1111-4111-8111-111111111111', 'ko', 'en', 'UTC', 'Test learner'),
+  ('22222222-2222-4222-8222-222222222222', 'ko', 'en', 'Asia/Seoul', 'Test learner');
+update public.profiles set signup_remaining = 0 where id = '22222222-2222-4222-8222-222222222222';
 insert into public.daily_progress(user_id, day, practiced)
 select '11111111-1111-4111-8111-111111111111', date '2025-01-01' + n, 1
 from generate_series(0, 49) n;
@@ -31,7 +32,7 @@ from generate_series(1, 2) n;
 insert into public.quota_ledger(request_id, user_id, day, bucket)
 select gen_random_uuid(), '22222222-2222-4222-8222-222222222222',
   (now() at time zone 'Asia/Seoul')::date - case when n = 0 then 1 else 0 end,
-  case when n <= 2 then 'signup' else 'daily' end
+  case when n = 0 then 'signup' else 'daily' end
 from generate_series(0, 4) n;
 insert into public.translation_previews(id, user_id, source, answer, alternatives, target_language) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '22222222-2222-4222-8222-222222222222', '다섯 번째 문장', 'Sentence five.', '{}', 'en'),
@@ -41,7 +42,7 @@ insert into public.translation_previews(id, user_id, source, answer, alternative
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', true);
 select is((select daily_limit from public.today_registration_status()), 5, 'two study days still have the base limit');
-select is((select registered from public.today_registration_status()), 4, 'both signup and daily saves count on the current day');
+select is((select registered from public.today_registration_status()), 4, 'today’s registrations are counted separately from yesterday’s signup save');
 select is((select day from public.today_registration_status()), (now() at time zone 'Asia/Seoul')::date, 'quota follows the profile timezone');
 select lives_ok($$select public.save_card('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd')$$,
   'fifth unique card fits the base quota');

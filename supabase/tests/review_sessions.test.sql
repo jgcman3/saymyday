@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(6);
 insert into auth.users(id,email) values ('99999999-1111-4111-8111-111111111111','review1@test.invalid'),('99999999-2222-4222-8222-222222222222','review2@test.invalid');
-insert into public.profiles(id,source_language,target_language,timezone) values ('99999999-1111-4111-8111-111111111111','ko','en','Asia/Seoul'),('99999999-2222-4222-8222-222222222222','ko','en','UTC');
+insert into public.profiles(id,source_language,target_language,timezone,friend_name) values ('99999999-1111-4111-8111-111111111111','ko','en','Asia/Seoul','Test learner'),('99999999-2222-4222-8222-222222222222','ko','en','UTC','Test learner');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','99999999-1111-4111-8111-111111111111',true);
 select is(public.complete_review('aaaaaaaa-1111-4111-8111-111111111111'),1,'first completed session');

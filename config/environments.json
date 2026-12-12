@@ -1,4 +1,4 @@
 {
-  "development": { "projectRef": "", "applicationId": "com.sayyourway.app.dev", "scheme": "sayyourway-dev" },
-  "production": { "projectRef": "", "applicationId": "com.sayyourway.app", "scheme": "sayyourway" }
+  "development": { "projectRef": "rctybsuxemltctvrmipy", "applicationId": "com.saymyday.app.dev", "scheme": "saymyday-dev" },
+  "production": { "projectRef": "", "applicationId": "com.saymyday.app", "scheme": "saymyday" }
 }

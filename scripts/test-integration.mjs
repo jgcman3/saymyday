@@ -20,7 +20,7 @@ try {
     assert.ifError(created.error); users.push(created.data.user.id);
     const client = createClient(env.API_URL, env.ANON_KEY, options);
     assert.ifError((await client.auth.signInWithPassword({ email, password })).error);
-    assert.ifError((await client.rpc('onboard', { p_source: 'ko', p_target: 'en', p_timezone: 'Asia/Seoul' })).error);
+    assert.ifError((await client.rpc('onboard', { p_source: 'ko', p_target: 'en', p_timezone: 'Asia/Seoul', p_name: 'Integration learner' })).error);
     clients.push(client);
   }
   const [one, two] = clients;
@@ -42,6 +42,7 @@ try {
   assert.equal((await fixtureRecording.error.context.json()).error, 'stt_not_configured');
   assert.equal((await one.from('card_variants').select('*')).data.length, 0);
   assert.equal((await registrationStatus(one)).daily_limit, 5);
+  assert.equal((await registrationStatus(one)).signup_remaining, 30);
   const preview = await one.functions.invoke('api', { body: { action: 'preview', source: '커피 한 잔 주세요.' } });
   assert.ifError(preview.error); assert.equal(preview.data.answer, 'Could I have a coffee, please?');
   const request = crypto.randomUUID();
@@ -59,6 +60,7 @@ try {
   assert.equal(events.data.length, 1); assert.equal(events.data[0].exposed, true);
   const projection = await one.functions.invoke('api', { body: { action: 'progress', cardId } });
   assert.ifError(projection.error); assert.deepEqual(projection.data.memoryDays, []);
+  assert.ifError((await admin.from('profiles').update({ signup_remaining: 0 }).eq('id', users[0])).error);
   const previews = await admin.from('translation_previews').insert(Array.from({ length: 9 }, (_, i) => ({ user_id: users[0], source: `문장 ${i}`, answer: `Phrase ${i}`, target_language: 'en' }))).select('id');
   assert.ifError(previews.error);
   const race = await Promise.all(previews.data.map(p => one.rpc('save_card', { p_preview: p.id, p_request: crypto.randomUUID() })));

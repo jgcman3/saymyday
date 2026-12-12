@@ -17,7 +17,7 @@ describe('daily learning and memory', () => {
     expect(projectStudy(card, [], card.createdDay)).toMatchObject({ reviewInterval: 1, dueDay: '2026-12-01' });
     expect(projectStudy(card, scheduledSuccesses.slice(0, 2), '2026-12-04')).toMatchObject({ reviewInterval: 7, dueDay: '2026-12-07', remembered: false });
     expect(projectStudy(card, scheduledSuccesses, '2026-12-14')).toMatchObject({ reviewInterval: 14, dueDay: '2026-12-14', remembered: false });
-    expect(projectStudy(card, scheduledSuccesses, '2026-12-15')).toMatchObject({ reviewInterval: null, dueDay: null, remembered: true });
+    expect(projectStudy(card, scheduledSuccesses, '2026-12-15')).toMatchObject({ reviewInterval: null, dueDay: '2027-01-28', remembered: true });
   });
   it.each([false, true])('keeps the original date after early practice with answer revealed: %s', (exposed) => {
     const events = [scheduledSuccesses[0], event('early', '2026-12-02', true, exposed)];
@@ -36,7 +36,7 @@ describe('daily learning and memory', () => {
     const history = [...scheduledSuccesses.slice(0, 2), event('extra-pass', '2026-12-03', true, true)];
     expect(projectStudy(card, history, '2026-12-04')).toMatchObject({ reviewInterval: 7, dueDay: '2026-12-07' });
   });
-  it('returns to daily review the day after a final failure in any interval', () => {
+  it('returns to daily review the day after a final failure before mastery', () => {
     for (const [index, attempt] of scheduledSuccesses.entries()) {
       const history = [...scheduledSuccesses.slice(0, index + 1), event('failure', attempt.day, false)];
       expect(projectStudy(card, history, attempt.day)).toMatchObject({ memoryDays: scheduledSuccesses.slice(0, index).map(({ day }) => day) });
@@ -48,9 +48,18 @@ describe('daily learning and memory', () => {
     expect(projectStudy(card, history, '2026-12-03')).toMatchObject({ reviewInterval: 3, failures: 1 });
     expect(projectStudy(card, history, '2026-12-04')).toMatchObject({ reviewInterval: 3, dueDay: '2026-12-04', memoryDays: ['2026-12-01'] });
   });
-  it('demotes on the day after a failure without losing the assessment history', () => {
+  it('requires a successful last attempt on the day the sentence reaches mastery', () => {
     const state = projectStudy(card, [...scheduledSuccesses, event('failure', '2026-12-14', false)], '2026-12-15');
     expect(state).toMatchObject({ remembered: false, memoryDays: [], reviewInterval: 1, dueDay: '2026-12-15', attempts: 5, failures: 1 });
+  });
+  it.each([true, false])('keeps mastery and the original 45-day cadence after an overdue result of %s', succeeded => {
+    const early = event('early-mastered-review', '2027-01-18', false);
+    const eventual = event('late-mastered-review', '2027-02-04', succeeded);
+    const history = [...scheduledSuccesses, early, eventual];
+    expect(projectStudy(card, history, eventual.day)).toMatchObject({ remembered: true, dueDay: '2027-01-28' });
+    expect(projectStudy(card, history, '2027-02-05')).toMatchObject({
+      remembered: true, reviewInterval: null, dueDay: '2027-03-14', memoryDays: scheduledSuccesses.map(({ day }) => day),
+    });
   });
   it('restarts a perfect sentence without discarding any past attempts', () => {
     const reset = { ...card, restartDay: '2026-12-16' };

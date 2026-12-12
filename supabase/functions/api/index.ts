@@ -1,6 +1,6 @@
 import { speechKey, speechScript } from '../_shared/speech-match.ts';
 import { createClient } from '@supabase/supabase-js';
-import { serverConfig } from '../_shared/config.ts';
+import { serverConfig, serviceConfig } from '../_shared/config.ts';
 import { translate, synthesize, transcribe, transcribeReview, judgeSpeech } from '../_shared/provider.ts';
 import { readAudioUpload } from '../_shared/audio-upload.ts';
 import { normalizeExpression, type Preview, type SpeechReview } from '../../../packages/contracts/index.ts';
@@ -17,20 +17,46 @@ Deno.serve(async req => {
   if (req.method !== 'POST') return reply({ error: 'method_not_allowed' }, 405);
   const requestId = crypto.randomUUID();
   try {
-    const config = serverConfig();
+    const service = serviceConfig();
     const authorization = req.headers.get('Authorization') ?? '';
-    const userClient = createClient(config.url, config.anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
+    const userClient = createClient(service.url, service.anonKey, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
     const { data: { user }, error: authError } = await userClient.auth.getUser();
     if (authError || !user) return reply({ error: 'unauthorized' }, 401);
-    const admin = createClient(config.url, config.serviceKey, { auth: { persistSession: false } });
+    const admin = createClient(service.url, service.serviceKey, { auth: { persistSession: false } });
+    const multipart = req.headers.get('Content-Type')?.startsWith('multipart/form-data');
+    const raw = multipart ? '' : await req.text();
+    if (raw.length > 4096) return reply({ error: 'invalid_request' }, 400);
+    const body = multipart ? null : JSON.parse(raw);
+
+    if (body?.action === 'delete_account') {
+      if (body.confirm !== true) return reply({ error: 'invalid_request' }, 400);
+      const canDelete = await admin.rpc('begin_account_deletion', { p_user: user.id });
+      if (canDelete.error) throw new Error('server_unavailable');
+      if (!canDelete.data) return reply({ error: 'deletion_waiting_for_audio' }, 409);
+      for (;;) {
+        const paths = await admin.rpc('account_audio_paths', { p_user: user.id });
+        if (paths.error) throw new Error('server_unavailable');
+        if (!paths.data.length) break;
+        const removed = await admin.storage.from('card-audio').remove(paths.data);
+        if (removed.error) throw new Error('server_unavailable');
+      }
+      const deleted = await admin.auth.admin.deleteUser(user.id);
+      if (deleted.error && deleted.error.code !== 'user_not_found') throw new Error('server_unavailable');
+      return reply({ deleted: true });
+    }
+
     const { data: profile, error: profileError } = await userClient.from('profiles').select('*').single();
     if (profileError || !profile) return reply({ error: 'onboarding_required' }, 409);
+    if (profile.account_deletion_requested_at) return reply({ error: 'account_deletion_in_progress' }, 409);
+    const config = serverConfig(service);
 
-    if (req.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
+    if (multipart) {
       const upload = await readAudioUpload(req);
       if (upload.action === 'speech') {
         const cardId = uuid(upload.cardId);
-        const card = await userClient.from('card_variants').select('answer').eq('id', cardId).eq('target_language', profile.target_language).single();
+        const card = await userClient.from('card_variants').select('answer,phrases!inner(source)')
+          .eq('id', cardId).eq('target_language', profile.target_language)
+          .single<{ answer: string; phrases: { source: string } }>();
         if (card.error || !card.data) return reply({ error: 'card_not_found' }, 404);
         try {
           const { transcript, confident } = await transcribeReview(config, upload.audio, profile.target_language);
@@ -41,19 +67,27 @@ Deno.serve(async req => {
 
           const script = speechScript(transcript, profile.target_language);
           if (script === 'other') return reply({ result: 'retry', reason: 'wrong_language' } satisfies SpeechReview);
-          if (script === 'target' && expression === speechKey(card.data.answer)) {
-            return reply({ result: 'success', transcript } satisfies SpeechReview);
-          }
-
-          const version = `v5:${config.transcriptionModel}:${config.speechModel}`;
+          const exact = expression === speechKey(card.data.answer);
+          const version = `v11:${config.transcriptionModel}:${config.speechModel}`;
           const cached = await admin.from('speech_answers').select('card_id').eq('card_id', cardId).eq('version', version).eq('expression', expression).maybeSingle();
-          if (cached.data) return reply({ result: 'success', transcript } satisfies SpeechReview);
-          const result = await judgeSpeech(config, card.data.answer, transcript, profile.target_language);
-          if (result === 'wrong_language') return reply({ result: 'retry', reason: result } satisfies SpeechReview);
-          if (result === 'retry') return reply({ result } satisfies SpeechReview);
-          // Cache errors must not change a valid result. Only accepted answers are reused.
-          if (result === 'success') await admin.from('speech_answers').upsert({ card_id: cardId, version, expression });
-          return reply({ result, transcript } satisfies SpeechReview);
+          if (cached.data) return reply({ result: 'success', transcript, acceptedAs: exact ? undefined : 'same_meaning' } satisfies SpeechReview);
+          const judgment = await judgeSpeech(config, {
+            source: card.data.phrases.source, sourceLanguage: profile.source_language,
+            answer: card.data.answer, spoken: transcript, language: profile.target_language,
+          });
+          if (judgment.result === 'wrong_language') return reply({ result: 'retry', reason: judgment.result } satisfies SpeechReview);
+          if (judgment.result === 'retry') {
+            const { reason } = judgment;
+            return reply((reason === 'unclear_language' ? { result: 'retry', reason } : { result: 'retry', reason, transcript }) satisfies SpeechReview);
+          }
+          if (judgment.result === 'failure') return reply({ ...judgment, transcript } satisfies SpeechReview);
+          if (judgment.pronunciation) {
+            return reply({ result: 'success', transcript: judgment.pronunciation.transcript,
+              acceptedAs: 'similar_pronunciation', acceptedWord: judgment.pronunciation.word,
+            } satisfies SpeechReview);
+          }
+          await admin.from('speech_answers').upsert({ card_id: cardId, version, expression });
+          return reply({ result: 'success', transcript, acceptedAs: exact ? undefined : 'same_meaning' } satisfies SpeechReview);
         } catch (error) {
           const reason = error instanceof Error && ['speech_not_recognized', 'invalid_expression'].includes(error.message)
             ? 'unclear_audio' : 'unavailable';
@@ -66,10 +100,6 @@ Deno.serve(async req => {
       if (!gate.data) return reply({ error: 'too_many_requests' }, 429);
       return reply({ source: await transcribe(config, upload.audio, profile.source_language) });
     }
-    const raw = await req.text();
-    if (raw.length > 4096) return reply({ error: 'invalid_request' }, 400);
-    const body = JSON.parse(raw);
-
     async function cleanupAudio() {
       const pending = await admin.from('audio_cleanup').select('object_path').eq('user_id', user!.id).lte('ready_at', new Date().toISOString()).limit(100);
       if (pending.error || !pending.data.length) return;
@@ -91,6 +121,7 @@ Deno.serve(async req => {
 
     if (body.action === 'preview') {
       const source = normalizeExpression(body.source);
+      if (speechScript(source, profile.source_language) === 'other') return reply({ error: 'source_language_mismatch' }, 422);
       const gate = await admin.rpc('allow_translation', { p_user: user.id });
       if (gate.error?.message === 'quota_exhausted') return reply({ error: 'quota_exhausted' }, 409);
       if (gate.error) throw new Error('server_unavailable');
@@ -135,6 +166,7 @@ Deno.serve(async req => {
       if (!path) {
         try {
           const audio = await synthesize(config, card.data.answer);
+          if (Date.parse(claim.data.lease_until) <= Date.now()) return reply({ pending: true }, 202);
           path = `${user.id}/${cardId}/${lease}.mp3`;
           const upload = await admin.storage.from('card-audio').upload(path, audio, { contentType: 'audio/mpeg', upsert: false });
           if (upload.error) throw new Error('server_unavailable');

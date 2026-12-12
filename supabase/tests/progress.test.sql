@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select plan(17);
 insert into auth.users(id,email) values('33333333-3333-4333-8333-333333333333','progress@test.invalid');
-insert into public.profiles(id,source_language,target_language,timezone) values('33333333-3333-4333-8333-333333333333','ko','en','UTC');
+insert into public.profiles(id,source_language,target_language,timezone,friend_name) values('33333333-3333-4333-8333-333333333333','ko','en','UTC','Test learner');
 insert into public.phrases(user_id,source) select '33333333-3333-4333-8333-333333333333','phrase '||i from generate_series(1,30) i;
 insert into public.card_variants(phrase_id,user_id,target_language,answer,created_day)
 select id,user_id,'en',source,'2026-11-01' from public.phrases where user_id='33333333-3333-4333-8333-333333333333';

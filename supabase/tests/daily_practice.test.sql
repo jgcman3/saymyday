@@ -3,8 +3,8 @@ create extension if not exists pgtap with schema extensions;
 select plan(7);
 
 insert into auth.users(id,email) values('1ef47eb4-ec49-4350-9518-b57c49d3f40f','daily-practice@test.invalid');
-insert into public.profiles(id,source_language,target_language,timezone)
-values('1ef47eb4-ec49-4350-9518-b57c49d3f40f','ko','en','UTC');
+insert into public.profiles(id,source_language,target_language,timezone,friend_name)
+values('1ef47eb4-ec49-4350-9518-b57c49d3f40f','ko','en','UTC','Test learner');
 insert into public.phrases(user_id,source) values
   ('1ef47eb4-ec49-4350-9518-b57c49d3f40f','retry'),
   ('1ef47eb4-ec49-4350-9518-b57c49d3f40f','new'),

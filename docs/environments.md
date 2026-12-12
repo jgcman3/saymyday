@@ -13,7 +13,47 @@
 
 서버의 환경변수 읽기는 `supabase/functions/_shared/config.ts`에 모은다. 서버 키를 앱·EAS 앱 변수·소스코드·로그에 복사하지 않는다. Supabase가 주입하는 서비스 키는 별도로 수동 복제하지 않는다. 공급자가 늘어나면 이 설정 모듈과 각 프로젝트 Secrets에 추가한다. AI 공급자 계정에서도 개발용·운영용 키와 사용량을 분리한다.
 
-프로젝트는 아직 생성하지 않았다. 생성 후 개발/운영의 서로 다른 projectRef를 registry에 입력하고, 같은 URL을 각 EAS 환경에 등록한다. 빌드 시 registry와 URL이 다르거나 두 환경의 projectRef가 같으면 거부한다. 개발 앱과 운영 앱은 다른 bundle ID/package/scheme으로 같은 기기에 설치한다. 운영 서버는 fixture AI를 거부한다.
+개발 프로젝트의 projectRef는 `config/environments.json`에 등록했다. 운영 프로젝트를 생성할 때 별도의 projectRef를 등록하고, 각 Project URL을 해당 EAS 환경에 설정한다. 빌드 시 registry와 URL이 다르거나 두 환경의 projectRef가 같으면 거부한다. 개발 앱과 운영 앱은 다른 bundle ID/package/scheme으로 같은 기기에 설치한다. 운영 서버는 fixture AI를 거부한다.
+
+## 로컬 Google 로그인
+
+1. Google Auth Platform의 **Clients**에서 웹 애플리케이션 유형의 로컬 개발용 OAuth 클라이언트를 만든다. **Authorized redirect URIs**에 `http://127.0.0.1:56321/auth/v1/callback`을 추가한다. 프로젝트가 테스트 모드라면 로그인에 사용할 Google 계정을 **Audience → Test users**에 추가한다. [Google OAuth 설정](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+2. `supabase/.env.local`에 아래 세 값을 추가한다. Client Secret은 서버 설정 파일에만 둔다.
+
+   ```dotenv
+   SUPABASE_AUTH_EXTERNAL_GOOGLE_ENABLED=true
+   SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID=웹_클라이언트_ID
+   SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET=웹_클라이언트_보안_비밀번호
+   ```
+
+3. `npx supabase stop`으로 로컬 서비스를 멈추고 `npm run db:start`로 다시 시작한다. 이어서 `npm run functions:serve`와 `npm run web`을 실행한다. Mac 브라우저에서 `http://localhost:8081`을 열고 **Google로 계속하기**를 선택한다. 로컬 DB와 기존 문장은 재시작 후에도 유지된다.
+
+Google이 돌아오는 주소는 Supabase의 `56321/auth/v1/callback`이고, 최종 로그인 완료 화면은 Expo 웹의 `8081/auth/callback`이다. 위 루프백 Google 콜백은 Mac 브라우저와 iOS 시뮬레이터에서 사용할 수 있다. 실제 iPhone에서는 개발 빌드와 개발 Supabase를 사용하거나, Google에 등록된 HTTPS Auth 콜백을 로컬 Supabase에 연결하고 `SUPABASE_AUTH_EXTERNAL_GOOGLE_REDIRECT_URI`로 설정한다. Expo Go에서는 앱 전용 OAuth URL 스킴을 사용할 수 없다. [Expo 인증 안내](https://docs.expo.dev/guides/authentication/)
+
+Expo Go에서 화면과 학습 기능을 확인할 때는 Mac과 iPhone을 같은 Wi-Fi에 연결한 뒤 `npm exec --workspace @saymyday/mobile -- expo start --go --lan`으로 열고 **테스트 계정으로 시작**을 누른다. 앱은 Expo 서버의 사설 IP 주소로 로컬 Supabase에 연결하므로 브라우저용 `.env.local`의 `127.0.0.1` 주소를 바꿀 필요가 없다.
+
+## iPhone TestFlight 베타 설정
+
+EAS `beta` 프로필은 개발 Supabase를 사용하는 스토어 서명 빌드를 만든다. 개발 프로젝트 하나로 베타를 준비할 수 있고, iOS 번들 ID는 `com.saymyday.app.dev`다. [Expo TestFlight 안내](https://docs.expo.dev/submit/testflight/)
+
+| 입력 위치 | 값 |
+| --- | --- |
+| Supabase Auth의 Redirect URLs | `saymyday-dev://auth/callback` |
+| Google의 승인된 리디렉션 URI와 Apple의 Return URL | `https://<project-ref>.supabase.co/auth/v1/callback` |
+| Apple Services ID의 Domains and Subdomains | `<project-ref>.supabase.co` |
+
+1. Supabase에서 개발 프로젝트를 만들고 대시보드의 Project URL과 Publishable key를 확인한다. Auth의 URL 설정에 앱 리디렉션 주소를 추가한다. [Supabase 리디렉션 설정](https://supabase.com/docs/guides/auth/redirect-urls)
+2. Google Auth Platform에서 웹 애플리케이션 OAuth 클라이언트를 만든다. 위 승인된 리디렉션 URI를 추가하고 Google Client ID와 Client Secret을 Supabase의 Google 로그인 설정에 입력한다. 테스트 모드에서는 필요한 테스트 계정을 추가한다. [Supabase Google 로그인 설정](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+3. Apple Developer에서 `com.saymyday.app.dev`에 Sign in with Apple을 켜고, 연결된 Services ID를 만든다. 위 도메인과 Return URL을 등록한 뒤 `.p8` 서명 키로 생성한 Client Secret과 Services ID를 Supabase의 Apple 로그인 설정에 입력한다. TestFlight 업로드에는 같은 번들 ID의 App Store Connect 앱 레코드를 사용한다. [Supabase Apple 로그인 설정](https://supabase.com/docs/guides/auth/social-sign-in/auth-apple) · [App Store Connect 앱 등록](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/)
+
+개발 Project URL과 Publishable key를 EAS `development` 환경에 연결한 뒤, 개발 Supabase에 마이그레이션과 Edge Function을 적용한다. 음성 등록·평가와 정답 듣기 검증에는 개발 프로젝트의 Edge Function Secrets에 AI 설정을 등록한다. OAuth 비밀값과 Apple `.p8` 키는 제공자 대시보드와 개발자의 비밀값 저장소에서 관리한다.
+
+로컬 테스트 설정이 있는 작업 사본에서 베타를 빌드할 때는 앱 설정을 평가하기 전에 EAS 개발 환경 변수를 불러온다. 첫 빌드에서 iOS 배포 서명 정보가 필요하면 Apple Developer 계정으로 로그인하고 배포 인증서와 프로비저닝 프로파일을 연결한다.
+
+```sh
+cd apps/mobile
+npx --yes eas-cli@latest env:exec development 'APP_ENV=development npx --yes eas-cli@latest build --platform ios --profile beta'
+```
 
 서버 Secrets 필수 이름: `APP_ENV`, `AI_PROVIDER`, `AI_API_KEY`, `AI_TRANSLATION_MODEL`, `AI_TTS_MODEL`, `AI_TTS_VOICE`. 서버 제공자 어댑터는 현재 OpenAI API 형식의 검증용 연결이며 공급자/모델의 제품 채택을 확정한 것은 아니다. `AI_PROVIDER=fixture`는 `APP_ENV=local`에서만 허용한다.
 
@@ -22,3 +62,9 @@
 클라우드 설정 완료 시 확인: 서로 다른 Auth 사용자 풀, provider별 callback URL, 개인 정보 없는 개발 테스트 데이터, 개발 앱의 운영 URL 거부, 운영 fixture 거부, 키 교체 후 함수 재실행, 환경별 비용 알림. 실제 키 값은 문서나 대화에 붙이지 않는다.
 
 카드 생성 음성 인식은 동일한 서버 AI 키를 사용한다. `AI_TRANSCRIPTION_MODEL`은 선택 설정이며 기본값은 `gpt-4o-mini-transcribe`다. 로컬 예시 파일에 명시되어 있고 개발·운영에서는 각 프로젝트 Secrets에서 관리한다. `fixture` 모드는 가짜 음성 인식 결과를 만들지 않고 미설정 상태를 반환한다. 원본 녹음은 서버 DB/Storage에 저장하지 않고 인식 요청에만 전달한다.
+
+## 학습 알림
+
+`202612120001_study_reminders.sql`은 가입 때 저장한 시간대를 기준으로 오전 9시, 오후 2시, 오후 6시 30분에 복습과 등록 기록을 확인하는 Supabase Cron 작업을 등록한다. 알림을 허용한 기기만 Expo 푸시 서비스에 등록한다.
+
+iOS에서는 EAS Credentials의 앱 번들 ID에 APNs 푸시 키를 연결한다. Android 빌드에는 해당 패키지의 Firebase `google-services.json` 경로를 EAS 파일 변수 `GOOGLE_SERVICES_JSON`으로 지정하고, EAS Credentials에서 FCM V1 자격증명을 연결한다. [Expo 푸시 설정](https://docs.expo.dev/push-notifications/push-notifications-setup/)

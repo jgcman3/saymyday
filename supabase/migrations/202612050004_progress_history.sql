@@ -1,6 +1,4 @@
 begin;
--- Keep backfill and trigger installation atomic against live evaluation writes.
-lock table public.study_events in share row exclusive mode;
 create table public.daily_progress (
   user_id uuid not null references public.profiles on delete cascade,
   day date not null,
@@ -61,9 +59,6 @@ create function public.track_study_progress() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin perform public.aggregate_study(new); return new; end $$;
 revoke execute on function public.aggregate_study(public.study_events), public.track_study_progress() from public,anon,authenticated;
-do $$ declare e public.study_events; begin
-  for e in select * from public.study_events order by created_at,id loop perform public.aggregate_study(e); end loop;
-end $$;
 create trigger study_progress after insert on public.study_events for each row execute function public.track_study_progress();
 
 commit;

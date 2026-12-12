@@ -1,23 +1,4 @@
 begin;
-lock table public.study_events in share row exclusive mode;
-
--- The older first-success ledger retains the known first-attempt successes for deleted sentences.
-update public.daily_progress set succeeded=first_success;
-
-with first_attempts as (
-  select distinct on (e.card_id,e.day) e.card_id,e.user_id,e.day,e.success,e.exposed,c.created_day
-  from public.study_events e join public.card_variants c on c.id=e.card_id
-  order by e.card_id,e.day,e.created_at,e.id
-), marked as (
-  update public.card_practice_days p set succeeded=f.success
-    from first_attempts f where p.card_id=f.card_id and p.day=f.day
-    returning f.user_id,f.day,f.success,f.exposed,f.created_day
-), additional_successes as (
-  select user_id,day,count(*)::int as total
-  from marked where success and (exposed or day<=created_day) group by user_id,day
-)
-update public.daily_progress p set succeeded=p.succeeded+s.total
-  from additional_successes s where p.user_id=s.user_id and p.day=s.day;
 
 create or replace function public.aggregate_study(e public.study_events) returns void
 language plpgsql security definer set search_path = '' as $$

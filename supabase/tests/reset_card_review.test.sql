@@ -5,9 +5,9 @@ select plan(13);
 insert into auth.users(id,email) values
   ('11111111-1111-4111-8111-111111111111','review-reset@test.invalid'),
   ('22222222-2222-4222-8222-222222222222','other-reviewer@test.invalid');
-insert into public.profiles(id,source_language,target_language,timezone) values
-  ('11111111-1111-4111-8111-111111111111','ko','en','Asia/Seoul'),
-  ('22222222-2222-4222-8222-222222222222','ko','en','Asia/Seoul');
+insert into public.profiles(id,source_language,target_language,timezone,friend_name) values
+  ('11111111-1111-4111-8111-111111111111','ko','en','Asia/Seoul','Test learner'),
+  ('22222222-2222-4222-8222-222222222222','ko','en','Asia/Seoul','Test learner');
 insert into public.phrases(id,user_id,source) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','어제 완료한 문장'),
   ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','11111111-1111-4111-8111-111111111111','오늘 연습한 문장');

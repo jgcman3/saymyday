@@ -1,6 +1,7 @@
 export type StudyEvent = { id: string; day: string; success: boolean; exposed: boolean };
 const DAY = 86_400_000;
 export const reviewDays = [1, 3, 7, 14] as const;
+export const rememberedReviewDays = 45;
 export type ReviewInterval = typeof reviewDays[number];
 export function addDays(day: string, count: number): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) + count * DAY).toISOString().slice(0, 10);
@@ -33,17 +34,25 @@ export function summarizeStudyEvents<T extends StudyEvent>(events: readonly T[])
 export function projectStudy(card: { createdDay: string; restartDay?: string | null }, events: readonly StudyEvent[], today: string) {
   const { days, attempts, failures } = summarizeStudyEvents(events);
   let memoryDays: string[] = [];
-  let dueDay: string | null = card.restartDay ?? card.createdDay;
+  let dueDay = card.restartDay ?? card.createdDay;
   for (const { first, last } of days) {
     const { day } = first;
     if (day >= today) break;
     if (card.restartDay && day < card.restartDay) continue;
+    if (memoryDays.length === reviewDays.length) {
+      if (day >= dueDay) {
+        const rememberedOn = memoryDays[reviewDays.length - 1];
+        const nextCycle = Math.floor(daysBetween(rememberedOn, day) / rememberedReviewDays) + 1;
+        dueDay = addDays(rememberedOn, nextCycle * rememberedReviewDays);
+      }
+      continue;
+    }
     if (!last.success) {
       memoryDays = [];
       dueDay = addDays(day, 1);
       continue;
     }
-    if (dueDay === null || day < dueDay) continue;
+    if (day < dueDay) continue;
     if (!first.success || first.exposed) {
       dueDay = addDays(day, 1);
       continue;
@@ -51,7 +60,7 @@ export function projectStudy(card: { createdDay: string; restartDay?: string | n
     const currentDay = reviewDays[memoryDays.length];
     memoryDays.push(day);
     const nextDay = reviewDays.at(memoryDays.length);
-    dueDay = nextDay === undefined ? null : addDays(day, nextDay - currentDay);
+    dueDay = addDays(day, nextDay === undefined ? rememberedReviewDays : nextDay - currentDay);
   }
   const reviewInterval = reviewDays.at(memoryDays.length) ?? null;
   return { memoryDays, remembered: reviewInterval === null, reviewInterval, dueDay, attempts, failures };

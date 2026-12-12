@@ -1,32 +1,6 @@
 begin;
-lock table public.study_events in share row exclusive mode;
-
 alter table public.daily_progress add column succeeded int not null default 0 check (succeeded between 0 and practiced);
 alter table public.card_practice_days add column succeeded boolean not null default false;
-
--- Keep daily successes already counted for sentences whose details were deleted.
-update public.daily_progress set succeeded=first_success;
-
-with attempts as (
-  select card_id,user_id,day,success,exposed,
-    row_number() over (partition by card_id,day order by created_at,id)=1 as first_attempt
-  from public.study_events
-), successful_days as (
-  select a.card_id,a.user_id,a.day,
-    bool_or(a.first_attempt and a.success and not a.exposed and a.day>c.created_day) as counted_first_success
-  from attempts a join public.card_variants c on c.id=a.card_id
-  group by a.card_id,a.user_id,a.day
-  having bool_or(a.success)
-), marked as (
-  update public.card_practice_days p set succeeded=true
-    from successful_days s where p.card_id=s.card_id and p.day=s.day
-    returning s.user_id,s.day,s.counted_first_success
-), additional_successes as (
-  select user_id,day,count(*)::int as total
-  from marked where not counted_first_success group by user_id,day
-)
-update public.daily_progress p set succeeded=p.succeeded+s.total
-  from additional_successes s where p.user_id=s.user_id and p.day=s.day;
 
 create or replace function public.aggregate_study(e public.study_events) returns void
 language plpgsql security definer set search_path = '' as $$

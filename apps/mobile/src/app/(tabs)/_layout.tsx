@@ -6,6 +6,7 @@ import { LaunchScreen } from '../../components/launch-screen';
 import { Redirect, router, Tabs, usePathname } from 'expo-router';
 import { requestCreationRecording } from '../../lib/creation-input';
 import { useApp } from '../../lib/state';
+import { useAppLanguage } from '../../lib/app-language';
 import { ScreenBottomInset, usePalette } from '../../components/ui';
 
 const destinations = [
@@ -23,6 +24,7 @@ const arcExtent = arcCenter + triggerSize / 2;
 
 export default function TabLayout() {
   const { session, profile, ready } = useApp();
+  const { t } = useAppLanguage();
   const c = usePalette(); const insets = useSafeAreaInsets();
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -30,8 +32,11 @@ export default function TabLayout() {
   const right = Math.max(20, insets.right + 12);
   if (!ready) return <LaunchScreen />;
   if (!session || !profile) return <Redirect href="/" />;
+  if (profile.account_deletion_requested_at) return <Redirect href="/delete-account" />;
+  if (profile.starter_step != null) return <Redirect href="/first-sentences" />;
+  if (profile.onboarding_welcome_pending) return <Redirect href="/signup-complete" />;
   function toggleButton(expanded: boolean) {
-    return <Pressable accessibilityRole="button" accessibilityLabel={expanded ? '메뉴 닫기' : '메뉴 열기'} aria-expanded={expanded}
+    return <Pressable accessibilityRole="button" accessibilityLabel={t(expanded ? '메뉴 닫기' : '메뉴 열기')} aria-expanded={expanded}
       onPress={() => setOpen(!expanded)}
       style={({ pressed }) => [
         menuStyles.trigger,
@@ -43,14 +48,14 @@ export default function TabLayout() {
   }
   return <ScreenBottomInset.Provider value={bottom + 72}><View style={{ flex: 1, backgroundColor: c.background }}>
     <Tabs tabBar={() => null} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.background } }}>
-      <Tabs.Screen name="home" options={{ title: '홈' }} />
-      <Tabs.Screen name="cards" options={{ title: '내 문장' }} />
-      <Tabs.Screen name="me" options={{ title: '마이' }} />
+      <Tabs.Screen name="home" options={{ title: t('홈') }} />
+      <Tabs.Screen name="cards" options={{ title: t('내 문장') }} />
+      <Tabs.Screen name="me" options={{ title: t('마이') }} />
     </Tabs>
     <View style={{ position: 'absolute', right, bottom }}>{toggleButton(false)}</View>
     <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
       <View style={{ flex: 1 }} accessibilityViewIsModal onAccessibilityEscape={() => setOpen(false)}>
-        <Pressable accessibilityRole="button" accessibilityLabel="메뉴 닫기" onPress={() => setOpen(false)} style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.18)' }} />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('메뉴 닫기')} onPress={() => setOpen(false)} style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.18)' }} />
         <View pointerEvents="box-none" style={{ position: 'absolute', right, bottom, width: arcExtent, height: arcExtent }}>
           <View pointerEvents="none" style={{ position: 'absolute', top: arcCenter - arcRadius, left: arcCenter - arcRadius,
             width: arcRadius, height: arcRadius, overflow: 'hidden' }}>
@@ -61,7 +66,7 @@ export default function TabLayout() {
             const selected = path === item.path;
             const left = arcCenter - arcRadius * Math.cos(angle) - optionSize / 2;
             const top = arcCenter - arcRadius * Math.sin(angle) - optionSize / 2;
-            return <Pressable key={item.path} accessibilityRole="button" accessibilityLabel={item.title} aria-selected={selected} onPress={() => {
+            return <Pressable key={item.path} accessibilityRole="button" accessibilityLabel={t(item.title)} aria-selected={selected} onPress={() => {
               setOpen(false);
               if (item.path === '/create') requestCreationRecording();
               router.navigate(item.path);

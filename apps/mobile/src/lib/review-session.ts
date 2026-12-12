@@ -1,55 +1,60 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { randomUUID } from 'expo-crypto';
-import { assessReviewCard, repeatPreviousCard, restartReview, startReview, syncReview, type ReviewProgress } from '../../../../packages/domain/practice';
+import { assessReviewCard, repeatPreviousCard, restartReview, startReview, syncReview, type ReviewProgress, type ReviewSpeech } from '../../../../packages/domain/practice';
 import { supabase } from './supabase';
 
-export function useReviewSession(cardIds: () => readonly string[], available: ReadonlySet<string>, {
-  additions, replayQueue,
-}: { additions?: readonly string[]; replayQueue?(): readonly string[] } = {}) {
-  const [session, setSession] = useState<{ id: string; progress: ReviewProgress; completedSessionId?: string }>(
-    () => ({ id: randomUUID(), progress: startReview(cardIds()) }),
-  );
-  const progress = syncReview(session.progress, available, additions);
-  const currentCard = progress.queue[0];
+type AvailableCards = { has(id: string): boolean };
 
-  function assess(success: boolean) {
+export function useReviewSession(cardIds: () => readonly string[], available: AvailableCards, {
+  additions, replayQueue,
+}: { additions?(): readonly string[]; replayQueue?(): readonly string[] } = {}) {
+  const [session, setSession] = useState<{ id: string; progress: ReviewProgress; available: AvailableCards; completedSessionId?: string }>(
+    () => ({ id: randomUUID(), progress: startReview(cardIds()), available }),
+  );
+  // Reconcile the order when the collection changes, never when only the cursor moves.
+  let { progress } = session;
+  if (session.available !== available) {
+    progress = syncReview(session.progress, available, additions?.());
+    setSession({ ...session, available, progress });
+  }
+  const currentCard = progress.order[progress.cursor];
+
+  function assess(success: boolean, speech?: ReviewSpeech) {
     if (!currentCard) return;
     setSession(previous => {
       if (previous.id !== session.id) return previous;
-      const current = syncReview(previous.progress, available, additions);
-      const next = assessReviewCard(current, currentCard, success);
-      if (next === current) return previous;
-      return { ...previous, progress: next, completedSessionId: next.queue.length ? previous.completedSessionId : previous.id };
+      const next = assessReviewCard(previous.progress, currentCard, success, speech);
+      if (next === previous.progress) return previous;
+      return { ...previous, progress: next, completedSessionId: next.cursor === next.order.length ? previous.id : previous.completedSessionId };
     });
   }
 
   function previousCard() {
-    setSession(previous => {
-      const current = syncReview(previous.progress, available, additions);
-      return { ...previous, progress: repeatPreviousCard(current) };
-    });
+    setSession(previous => ({ ...previous, progress: repeatPreviousCard(previous.progress) }));
   }
 
-  function restart() {
+  const restart = useCallback(() => {
     const id = randomUUID();
     const replay = replayQueue?.();
     setSession(previous => ({
       ...previous,
       id,
-      progress: replay ? startReview(replay) : restartReview(syncReview(previous.progress, available, additions)),
+      progress: replay ? startReview(replay) : restartReview(previous.progress),
     }));
-  }
+  }, [replayQueue]);
 
   return {
-    completedSessionId: !progress.queue.length && progress.completed.length ? session.id : session.completedSessionId,
+    completedSessionId: !currentCard && progress.sentences ? session.id : session.completedSessionId,
     cardKey: `${session.id}:${currentCard}`,
     currentCard,
-    cardPosition: currentCard ? { current: progress.passed.length + 1, total: progress.passed.length + progress.queue.length } : undefined,
-    sentences: progress.completed.length,
+    cardPosition: currentCard ? { current: progress.cursor + 1, total: progress.order.length } : undefined,
+    sentences: progress.sentences,
     successes: progress.successes,
     failures: progress.failures,
+    mistakes: progress.mistakes,
+    acceptedAlternatives: progress.acceptedAlternatives,
     assess,
-    previousCard: progress.passed.length ? previousCard : undefined,
+    previousCard: progress.cursor ? previousCard : undefined,
     restart,
   };
 }

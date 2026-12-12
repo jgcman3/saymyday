@@ -3,7 +3,9 @@ import { Modal, Platform, ScrollView, StyleSheet, useColorScheme, View } from 'r
 import * as SecureStore from 'expo-secure-store';
 import type { TargetLanguage } from '../../../../packages/contracts';
 import type { GoalLevel, StreakTitle } from '../../../../packages/domain/progress';
+import { useAppLanguage } from '../lib/app-language';
 import { useApp, type EntryAchievements } from '../lib/state';
+import { translateMilestone } from '../lib/translation';
 import { StreakOrnament } from './achievement-ornaments';
 import { GoalBadge } from './goal-badge';
 import { Icon } from './icon';
@@ -82,14 +84,20 @@ function EntryCelebration({ entry }: { entry: EntryAchievements }) {
 }
 
 function CelebrationCard({ title, level, onContinue }: Pick<Notice, 'title' | 'level'> & { onContinue: () => void }) {
+  const { language, t } = useAppLanguage();
   const colors = useColorScheme() === 'dark' ? cardColors.dark : cardColors.light;
   const both = Boolean(title && level);
-  const heading = both ? '두 가지 기록, 축하해요!' : level ? `레벨 ${level.number} 달성, 축하해요!` : '새 호칭을 축하해요!';
-  const levelNote = level && `${level.celebration.message}\n${level.celebration.tip}`;
-  const note = [title?.celebration.message, levelNote].filter(Boolean).join('\n\n');
+  const heading = both ? t('두 가지 기록, 축하해요!') : level ? t('레벨 {level} 달성, 축하해요!', { level: level.number }) : t('새 칭호를 축하해요!');
+  const number = new Intl.NumberFormat(language);
+  const levelMessage = level && (level.badge === 'medal'
+    ? t('레벨 {level}까지 이어 온 연습이 {count}문장으로 쌓였어요.', { level: level.number, count: number.format(level.target) })
+    : translateMilestone(language, level.celebration.message));
+  const levelNote = level && `${levelMessage}\n${translateMilestone(language, level.celebration.tip)}`;
+  const note = [title && translateMilestone(language, title.celebration.message), levelNote].filter(Boolean).join('\n\n');
   const milestones = [
-    title && { name: title.name, detail: `연속 ${title.days.toLocaleString('ko-KR')}일 달성` },
-    level && { name: level.title, detail: `${both ? `레벨 ${level.number} · ` : ''}완벽 ${level.target.toLocaleString('ko-KR')}문장` },
+    title && { name: translateMilestone(language, title.name), detail: t('연속 {days}일 달성', { days: number.format(title.days) }) },
+    level && { name: translateMilestone(language, level.title), detail: [both && t('레벨 {level}', { level: level.number }),
+      t('완벽 {count}문장', { count: number.format(level.target) })].filter(Boolean).join(' · ') },
   ].filter(milestone => milestone !== undefined);
   const badgeSize = both ? 76 : 96;
 
@@ -121,7 +129,7 @@ function CelebrationCard({ title, level, onContinue }: Pick<Notice, 'title' | 'l
               <View style={[celebration.rule, { backgroundColor: colors.rule }]} />
             </View>
             <Label lineBreakStrategyIOS="hangul-word" style={[celebration.note, { color: colors.muted }]}>{note}</Label>
-            <Button title="계속하기" onPress={onContinue} />
+            <Button title={t('계속하기')} onPress={onContinue} />
           </View>
         </Panel>
       </View>

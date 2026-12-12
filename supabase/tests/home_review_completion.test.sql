@@ -5,9 +5,9 @@ select plan(9);
 insert into auth.users(id,email) values
   ('11111111-1111-4111-8111-111111111111','home-review@test.invalid'),
   ('22222222-2222-4222-8222-222222222222','other-reviewer@test.invalid');
-insert into public.profiles(id,source_language,target_language,timezone) values
-  ('11111111-1111-4111-8111-111111111111','ko','en','Asia/Seoul'),
-  ('22222222-2222-4222-8222-222222222222','ko','en','UTC');
+insert into public.profiles(id,source_language,target_language,timezone,friend_name) values
+  ('11111111-1111-4111-8111-111111111111','ko','en','Asia/Seoul','Test learner'),
+  ('22222222-2222-4222-8222-222222222222','ko','en','UTC','Test learner');
 insert into public.quota_ledger(request_id,user_id,day,bucket) values
   (gen_random_uuid(),'11111111-1111-4111-8111-111111111111',(now() at time zone 'Asia/Seoul')::date,'signup');
 insert into public.review_sessions(user_id,session_id,day,ordinal,home_round)

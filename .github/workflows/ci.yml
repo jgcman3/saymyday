@@ -25,10 +25,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run db:start > /tmp/sayyourway-start.log 2>&1
+      - run: npm run db:start > /tmp/saymyday-start.log 2>&1
       - run: npm run test:db
       - run: node scripts/setup-local.mjs
-      - run: npm run functions:serve > /tmp/sayyourway-edge.log 2>&1 &
+      - run: npm run functions:serve > /tmp/saymyday-edge.log 2>&1 &
       - run: npm run test:integration
       - if: always()
         run: npx supabase stop --no-backup

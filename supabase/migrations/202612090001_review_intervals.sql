@@ -1,6 +1,4 @@
 begin;
-lock table public.study_events in share row exclusive mode;
-
 alter table public.card_memory add column due_day date;
 
 -- Keep this transition in sync with projectStudy in packages/domain/index.ts.
@@ -30,22 +28,6 @@ begin
 end $$;
 revoke execute on function public.advance_card_memory(public.card_variants, public.study_events, boolean) from public,anon,authenticated;
 
--- Rebuild the derived schedule from study events. Daily totals and earned goal peaks live in their existing ledgers.
-update public.card_memory m set success_days='{}',remembered=false,due_day=c.created_day+1
-  from public.card_variants c where m.card_id=c.id;
-do $$
-declare replay record;
-begin
-  for replay in
-    select c as card, e as event,
-      row_number() over (partition by e.card_id,e.day order by e.created_at,e.id)=1
-        and e.success and not e.exposed and e.day>c.created_day as eligible
-    from public.study_events e join public.card_variants c on c.id=e.card_id
-    order by e.created_at,e.id
-  loop
-    perform public.advance_card_memory(replay.card,replay.event,replay.eligible);
-  end loop;
-end $$;
 alter table public.card_memory add constraint card_memory_due_day check (remembered = (due_day is null));
 
 create or replace function public.aggregate_study(e public.study_events) returns void

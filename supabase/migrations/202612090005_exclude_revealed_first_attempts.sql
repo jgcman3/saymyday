@@ -1,21 +1,4 @@
 begin;
-lock table public.study_events in share row exclusive mode;
-
--- Repair the mistaken successes whose first assessments are still available.
-with first_attempts as (
-  select distinct on (card_id,day) card_id,user_id,day,success,exposed
-  from public.study_events
-  order by card_id,day,created_at,id
-), corrected as (
-  update public.card_practice_days p set succeeded=false
-    from first_attempts f
-    where p.card_id=f.card_id and p.day=f.day and p.succeeded and f.success and f.exposed
-    returning f.user_id,f.day
-), adjustments as (
-  select user_id,day,count(*)::int as total from corrected group by user_id,day
-)
-update public.daily_progress p set succeeded=p.succeeded-a.total
-  from adjustments a where p.user_id=a.user_id and p.day=a.day;
 
 create or replace function public.aggregate_study(e public.study_events) returns void
 language plpgsql security definer set search_path = '' as $$

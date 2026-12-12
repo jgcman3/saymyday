@@ -7,22 +7,41 @@ const { validateEnvironment } = require('../../config/validate-environment.cjs')
 export default (): ExpoConfig => {
   const environment = process.env.APP_ENV ?? 'local';
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'http://127.0.0.1:56321';
+  const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
   const target = validateEnvironment(environment, url);
+  const appIcon = './assets/saymyday-app-icon.png';
   const accountFile = resolve(__dirname, '../../.local/test-account.json');
   // Disposable local credentials are intentionally exposed only in local app config.
   const localTestAccount = environment === 'local' && existsSync(accountFile)
     ? JSON.parse(readFileSync(accountFile, 'utf8')) : undefined;
   return {
     name: environment === 'production' ? 'SayMyDay' : `SayMyDay (${environment})`,
-    slug: 'sayyourway', version: '0.1.0', scheme: target.scheme, orientation: 'portrait', userInterfaceStyle: 'automatic',
-    ios: { bundleIdentifier: target.applicationId, supportsTablet: true },
-    android: { package: target.applicationId },
+    slug: 'saymyday', version: '0.1.0', scheme: target.scheme, orientation: 'portrait', userInterfaceStyle: 'automatic',
+    icon: appIcon,
+    ios: {
+      bundleIdentifier: target.applicationId,
+      supportsTablet: true,
+      entitlements: { 'com.apple.developer.applesignin': ['Default'] },
+      infoPlist: { ITSAppUsesNonExemptEncryption: false },
+    },
+    android: { package: target.applicationId, ...(googleServicesFile ? { googleServicesFile } : {}) },
     plugins: [
       'expo-router', 'expo-secure-store', 'expo-web-browser',
+      ['expo-localization', { supportedLocales: ['ko', 'en', 'ja', 'ar'] }],
+      'expo-notifications',
+      ['expo-widgets', { widgets: [{
+        name: 'StudyWidget', displayName: '오늘도 한 문장', description: '최근 연속 학습을 확인하고 오늘의 문장을 연습해요.',
+        ios: { supportedFamilies: ['systemSmall', 'systemMedium'] },
+      }] }],
       ['expo-audio', { microphonePermission: '말한 내용을 학습할 문장으로 등록하려면 마이크가 필요합니다.', recordAudioAndroid: true }],
-      ['expo-splash-screen', { image: './assets/saymyday-mark.png', imageWidth: 124, backgroundColor: '#F8F7F4', dark: { image: './assets/saymyday-mark.png', backgroundColor: '#171716' } }],
+      ['expo-splash-screen', { image: appIcon, imageWidth: 124, backgroundColor: '#F8F7F4', dark: { image: appIcon, backgroundColor: '#171716' } }],
     ],
     experiments: { typedRoutes: true },
-    extra: { environment, supabaseUrl: url, supabaseKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '', scheme: target.scheme, ...(localTestAccount ? { localTestAccount } : {}) },
+    extra: {
+      environment, supabaseUrl: url, supabaseKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '', scheme: target.scheme,
+      androidPushConfigured: Boolean(googleServicesFile),
+      eas: { projectId: '71d3f1e8-de5f-4330-84a9-9c979eaf307d' },
+      ...(localTestAccount ? { localTestAccount } : {}),
+    },
   };
 };

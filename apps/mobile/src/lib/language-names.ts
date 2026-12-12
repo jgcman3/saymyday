@@ -1,3 +1,3 @@
-import type { TargetLanguage } from '../../../../packages/contracts';
+import type { SourceLanguage } from '../../../../packages/contracts';
 
-export const languageNames: Record<TargetLanguage, string> = { ko: '한국어', en: '영어', ja: '일본어' };
+export const languageNames = { ko: '한국어', en: '영어', ja: '일본어', ar: '아랍어' } as const satisfies Record<SourceLanguage, string>;

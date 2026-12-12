@@ -1,66 +1,75 @@
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Redirect, router } from 'expo-router';
+import { useAppLanguage } from '../lib/app-language';
 import { useApp } from '../lib/state';
+import { translateMilestone } from '../lib/translation';
 import { GoalBadge } from '../components/goal-badge';
+import { LaunchScreen } from '../components/launch-screen';
 import { Button, Label, Panel, Screen, styles, usePalette } from '../components/ui';
 import { Icon } from '../components/icon';
-import { classifyCards } from '../../../../packages/domain/practice';
-import { goalProgress, streakProgress } from '../../../../packages/domain/progress';
+import { goalProgress, streakProgress, type GoalLevel } from '../../../../packages/domain/progress';
 
 export default function Goals() {
-  const { profile, cards, events, daily, peak, today } = useApp();
+  const { profile, ready, catalog, daily, peak, today } = useApp();
+  const { language, t } = useAppLanguage();
   const c = usePalette();
+  if (!ready) return <LaunchScreen />;
   if (!profile) return <Redirect href="/" />;
-  const remembered = classifyCards(cards, events, today).filter(item => item.study.remembered).length;
+  const remembered = catalog.groups.remembered.length;
   const { currentLevel, nextLevel, levels, cleared, percentage } = goalProgress(remembered, peak);
   const earnedLevel = levels[currentLevel - 1];
   const streak = streakProgress(daily.map(day => day.day), today);
+  const badgeName = (level: GoalLevel) => level.badge === 'medal'
+    ? t('레벨 {level} 메달', { level: level.number }) : translateMilestone(language, level.badgeName);
 
   return <Screen onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/me')}>
-    <Label accessibilityRole="header" style={styles.title}>내 말이 되는 여정</Label>
+    <Label accessibilityRole="header" style={styles.title}>{t('내 말이 되는 여정')}</Label>
     <View style={map.hero}>
       <View style={map.heroTop}>
-        <View style={map.levelTag}><Label style={map.tagText}>현재 레벨 {currentLevel}</Label></View>
-        <Label style={map.heroDetail}>배지 {cleared.length}개 획득</Label>
+        <View style={map.levelTag}><Label style={map.tagText}>{t('현재 레벨 {level}', { level: currentLevel })}</Label></View>
+        <Label style={map.heroDetail}>{t('배지 {count}개 획득', { count: cleared.length })}</Label>
       </View>
       <View style={map.heroContent}>
         <GoalBadge level={earnedLevel} status="earned" size={80} />
-        <Label accessibilityRole="header" style={map.heroTitle}>{earnedLevel.title}</Label>
-        <Label style={map.heroDetail}>배지 · {earnedLevel.badgeName}</Label>
+        <Label accessibilityRole="header" style={map.heroTitle}>{translateMilestone(language, earnedLevel.title)}</Label>
+        <Label style={map.heroDetail}>{t('배지 · {name}', { name: badgeName(earnedLevel) })}</Label>
       </View>
       <View style={map.nextGoal}>
-        <Label style={map.heroDetail}>다음 목표 · 레벨 {nextLevel.number}</Label>
-        <Label style={map.nextTitle}>{nextLevel.title}</Label>
+        <Label style={map.heroDetail}>{t('다음 목표 · 레벨 {level}', { level: nextLevel.number })}</Label>
+        <Label style={map.nextTitle}>{translateMilestone(language, nextLevel.title)}</Label>
         <View style={map.goalProgressRow}>
-          <Label style={map.heroDetail}>기억한 문장 {remembered} / {nextLevel.target}</Label>
+          <Label style={map.heroDetail}>{t('기억한 문장 {count} / {target}', { count: remembered, target: nextLevel.target })}</Label>
           <Label style={map.goalPercentage}>{percentage}%</Label>
         </View>
-        <View accessibilityRole="progressbar" accessibilityLabel="다음 목표 진행률"
+        <View accessibilityRole="progressbar" accessibilityLabel={t('다음 목표 진행률')}
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage} style={map.progressTrack}>
           <View style={[map.progressFill, { width: `${percentage}%` }]} />
         </View>
       </View>
-      <Button icon="arrow" title="오늘의 여정 이어가기"
+      <Button icon="arrow" title={t('오늘의 여정 이어가기')}
         onPress={() => router.dismissTo({ pathname: '/(tabs)/home', params: { resumeReview: '1' } })} />
     </View>
     <View style={map.levelsHeader}>
-      <Label accessibilityRole="header" style={map.levelsHeading}>나의 레벨</Label>
+      <Label accessibilityRole="header" style={map.levelsHeading}>{t('나의 레벨')}</Label>
       <View style={map.inlineRow}>
         <Icon name="flame" size={16} color={c.muted} />
-        <Label style={[map.detailText, { color: c.muted }]}>연속 {streak.current}일</Label>
+        <Label style={[map.detailText, { color: c.muted }]}>{t('연속 {days}일', { days: streak.current })}</Label>
       </View>
     </View>
     <View style={{ paddingTop: 12 }}>
       {levels.map((level, index) => {
         const earned = level.number <= currentLevel;
         const status = earned ? 'earned' : level.number === nextLevel.number ? 'target' : 'locked';
-        const statusLabel = earned ? '획득' : status === 'target' ? '도전 중' : '잠김';
-        const targetLabel = level.target === 0 ? '학습 시작' : `${level.target}문장`;
+        const statusLabel = t(earned ? '획득' : status === 'target' ? '도전 중' : '잠김');
+        const targetLabel = level.target === 0 ? t('학습 시작') : t('{count}문장', { count: level.target });
+        const levelNumber = t('레벨 {level}', { level: level.number });
+        const levelTitle = translateMilestone(language, level.title);
+        const badgeLabel = t('{name} 배지', { name: badgeName(level) });
         const right = index % 2 === 1;
         const textAlign = right ? 'right' : 'left';
         return <View key={level.target} accessible
-          accessibilityLabel={`레벨 ${level.number}, ${level.title}, ${targetLabel}, ${level.badgeName} 배지, ${statusLabel}`}
+          accessibilityLabel={`${levelNumber}, ${levelTitle}, ${targetLabel}, ${badgeLabel}, ${statusLabel}`}
           style={map.levelRow}>
           {index < levels.length - 1 && <Svg width="100%" height={164} viewBox="0 0 320 164" preserveAspectRatio="none" style={map.connector} aria-hidden>
             <Path d={right ? 'M240 0C240 82 80 82 80 164' : 'M80 0C80 82 240 82 240 164'} fill="none"
@@ -71,19 +80,19 @@ export default function Goals() {
               <GoalBadge level={level} status={status} />
             </View>
             <View style={[map.levelDetails, { alignItems: right ? 'flex-end' : 'flex-start' }]}>
-              <Label style={[map.levelNumber, { color: c.muted }]}>레벨 {level.number}</Label>
-              <Label style={[map.levelTitle, { textAlign }]}>{level.title}</Label>
+              <Label style={[map.levelNumber, { color: c.muted }]}>{levelNumber}</Label>
+              <Label style={[map.levelTitle, { textAlign }]}>{levelTitle}</Label>
               <Label style={map.levelTarget}>{targetLabel}</Label>
-              <Label style={[map.detailText, { color: c.muted, textAlign }]}>{level.badgeName} 배지 · {statusLabel}</Label>
+              <Label style={[map.detailText, { color: c.muted, textAlign }]}>{badgeLabel} · {statusLabel}</Label>
             </View>
           </View>
         </View>;
       })}
     </View>
     <Panel>
-      <View style={map.inlineRow}><Icon name="flag" color={c.ink} /><Label style={map.levelsHeading}>나의 기록</Label></View>
-      <Label style={[map.detailText, { color: c.muted }]}>획득한 배지는 문장을 삭제한 뒤에도 목표 지도에 표시돼요.</Label>
-      <Label style={[map.detailText, { color: c.muted }]}>최장 연속 학습 {streak.longest}일</Label>
+      <View style={map.inlineRow}><Icon name="flag" color={c.ink} /><Label style={map.levelsHeading}>{t('나의 기록')}</Label></View>
+      <Label style={[map.detailText, { color: c.muted }]}>{t('획득한 배지는 문장을 삭제한 뒤에도 목표 지도에 표시돼요.')}</Label>
+      <Label style={[map.detailText, { color: c.muted }]}>{t('최장 연속 학습 {days}일', { days: streak.longest })}</Label>
     </Panel>
   </Screen>;
 }

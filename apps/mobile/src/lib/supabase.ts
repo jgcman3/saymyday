@@ -1,13 +1,18 @@
 import 'react-native-url-polyfill/auto';
-import Constants from 'expo-constants';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { fetch as fetchExpo } from 'expo/fetch';
 import * as SecureStore from 'expo-secure-store';
 import { AppState, Platform } from 'react-native';
 import { createClient, processLock } from '@supabase/supabase-js';
+import { expoGoLocalUrl } from './expo-go-local-url';
 import { createSecureStorage } from './secure-storage';
 
 const extra = Constants.expoConfig?.extra ?? {};
-const supabaseUrl = extra.supabaseUrl ?? 'http://127.0.0.1:56321';
+export const isExpoGo = Platform.OS !== 'web' && Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+const apiUrl = extra.supabaseUrl ?? 'http://127.0.0.1:56321';
+const supabaseUrl = isExpoGo && extra.environment === 'local'
+  ? expoGoLocalUrl(apiUrl, Constants.expoConfig?.hostUri ?? Constants.expoGoConfig?.debuggerHost)
+  : apiUrl;
 export const configured = Boolean(extra.supabaseUrl && extra.supabaseKey);
 const nativeStorage = createSecureStorage({ getItem: SecureStore.getItemAsync, setItem: SecureStore.setItemAsync, removeItem: SecureStore.deleteItemAsync });
 const webStorage = {

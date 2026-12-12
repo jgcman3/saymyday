@@ -1,7 +1,6 @@
 begin;
 
 alter table public.profiles add column reviews_settled_through date;
-lock table public.study_events in share row exclusive mode;
 create index study_by_user_day on public.study_events(user_id,day,card_id,created_at desc,id desc);
 
 -- Keep first-attempt learning statistics independent of the final assessment for the schedule.
@@ -113,17 +112,6 @@ begin
   get diagnostics removed = row_count;
   insert into public.card_deletions values(owner.id,p_request,p_card,p_all,removed);
   return removed;
-end $$;
-
--- Rebuild current stages from completed days and retain any previously attained goal.
-update public.card_memory m set success_days='{}',remembered=false,due_day=coalesce(c.review_restart_day,c.created_day)
-  from public.card_variants c where m.card_id=c.id;
-do $$
-declare p public.profiles;
-begin
-  for p in select * from public.profiles loop
-    perform public.settle_card_reviews_through(p.id,(now() at time zone p.timezone)::date-1);
-  end loop;
 end $$;
 
 commit;

@@ -19,7 +19,7 @@ try {
     assert.ifError(created.error); users.push(created.data.user.id);
     const client = createClient(env.API_URL, env.ANON_KEY, options);
     assert.ifError((await client.auth.signInWithPassword({ email, password })).error);
-    assert.ifError((await client.rpc('onboard', { p_source: 'ko', p_target: 'en', p_timezone: 'Asia/Seoul' })).error); clients.push(client);
+    assert.ifError((await client.rpc('onboard', { p_source: 'ko', p_target: 'en', p_timezone: 'Asia/Seoul', p_name: 'Deletion test learner' })).error); clients.push(client);
   }
   const [one, two] = clients;
   const a = await save(one, users[0], 'first'), b = await save(one, users[0], 'second');

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { assessReviewCard, classifyCards, practiceQueue, advanceQueue, repeatPreviousCard, restartReview, reviewStageLabel, startReview, syncReview, todayReplayQueue } from '../../packages/domain/practice';
+import { assessReviewCard, classifyCards, practiceQueue, repeatPreviousCard, restartReview, reviewNoteCards, reviewStageLabel, startReview, syncReview, todayReplayQueue } from '../../packages/domain/practice';
 const cards = ['new', 'daily', 'three', 'seven', 'fourteen', 'remembered', 'three-later', 'three-practiced']
   .map(id => ({ id, created_day: '2026-11-01' }));
 const scheduled = ['2026-11-01', '2026-11-03', '2026-11-07', '2026-11-14'];
@@ -27,11 +27,21 @@ it('includes milestone cards in home practice starting on their exact review dat
     ['three', '2026-11-02', '2026-11-03'],
     ['seven', '2026-11-06', '2026-11-07'],
     ['fourteen', '2026-11-13', '2026-11-14'],
+    ['remembered', '2026-12-28', '2026-12-29'],
   ]) {
     const card = cards.filter(item => item.id === id);
     expect(practiceQueue(classifyCards(card, events, yesterday), 'due')).toEqual([]);
     expect(practiceQueue(classifyCards(card, events, due), 'due')).toEqual([id]);
   }
+});
+it('removes a completed mastery review from the due queue while keeping its group', () => {
+  const mastered = cards.filter(card => card.id === 'remembered');
+  const today = '2026-12-29';
+  const history = [...events, { id: 'miss-mastered', card_id: 'remembered', day: today, success: false, exposed: false }];
+  const current = classifyCards(mastered, history, today);
+  expect(practiceQueue(current, 'due')).toEqual([]);
+  expect(practiceQueue(current, 'remembered')).toEqual(['remembered']);
+  expect(classifyCards(mastered, history, '2026-12-30')[0]).toMatchObject({ group: 'remembered', due: false });
 });
 it('prioritizes overdue reviews and keeps group practice within its chosen group', () => {
   const state = classifyCards(cards, events, '2026-12-27');
@@ -63,14 +73,13 @@ it('replays the daily group and all of today’s scheduled cards, including ones
     expect(tomorrow.find(({ card }) => card.id === id)?.study.dueDay).toBe('2026-12-28');
   }
 });
-it('removes every assessed card without requeueing and finishes after the last card', () => {
-  const original = ['a', 'b', 'c'];
-  const next = advanceQueue(original);
-  expect(next).toEqual(['b', 'c']);
-  expect(original).toEqual(['a', 'b', 'c']);
-  expect(advanceQueue(advanceQueue(next))).toEqual([]);
-  expect(advanceQueue(['a'])).toEqual([]);
-  expect(advanceQueue([])).toEqual([]);
+it('advances through 10,000 sentences without copying or reordering the review queue', () => {
+  const order = Array.from({ length: 10_000 }, (_, index) => `card-${index}`);
+  let round = startReview(order);
+  for (const id of order) round = assessReviewCard(round, id, false);
+  expect(round.order).toBe(order);
+  expect(round.order[round.cursor]).toBeUndefined();
+  expect(round).toMatchObject({ cursor: 10_000, sentences: 10_000, successes: 0, failures: 10_000 });
 });
 it('restarts a completed round and can replay the day after reopening with an empty queue', () => {
   const round = startReview(['first', 'second']);
@@ -81,19 +90,48 @@ it('restarts a completed round and can replay the day after reopening with an em
 it('repeats a passed card and then resumes the pending cards, counting each attempt once', () => {
   const first = assessReviewCard(startReview(['a', 'b']), 'a', false);
   const previous = repeatPreviousCard(first);
-  expect(previous).toMatchObject({ queue: ['a', 'b'], passed: [], completed: ['a'], successes: 0, failures: 1 });
+  expect(previous).toMatchObject({ order: ['a', 'b'], cursor: 0, sentences: 1, successes: 0, failures: 1 });
   const repeated = assessReviewCard(previous, 'a', true);
-  expect(repeated).toMatchObject({ queue: ['b'], passed: ['a'], completed: ['a'], successes: 1, failures: 1 });
+  expect(repeated).toMatchObject({ cursor: 1, sentences: 1, successes: 1, failures: 1 });
   expect(assessReviewCard(repeated, 'a', true)).toBe(repeated);
   const finished = assessReviewCard(repeated, 'b', true);
-  expect(repeatPreviousCard(finished)).toMatchObject({ queue: ['b'], passed: ['a'], completed: ['a', 'b'] });
-  expect(repeatPreviousCard(repeatPreviousCard(finished)).queue).toEqual(['a', 'b']);
+  expect(repeatPreviousCard(finished)).toMatchObject({ cursor: 1, sentences: 2 });
+  expect(repeatPreviousCard(repeatPreviousCard(finished)).cursor).toBe(0);
 });
 it('skips deleted cards and appends only new cards when a home review refreshes', () => {
   const initial = startReview(['a', 'deleted-passed', 'b', 'deleted-pending']);
   const progressed = assessReviewCard(assessReviewCard(initial, 'a', true), 'deleted-passed', false);
   const synced = syncReview(progressed, new Set(['a', 'b', 'c']), ['a', 'b', 'c']);
-  expect(synced.queue).toEqual(['b', 'c']);
-  expect(repeatPreviousCard(synced).queue).toEqual(['a', 'b', 'c']);
-  expect(syncReview(progressed, new Set(['a', 'b', 'c'])).queue).toEqual(['b']);
+  expect(synced).toMatchObject({ order: ['a', 'b', 'c'], cursor: 1, sentences: 2 });
+  const repeated = assessReviewCard(repeatPreviousCard(synced), 'a', true);
+  expect(repeated.sentences).toBe(2);
+  expect(assessReviewCard(repeated, 'b', true).sentences).toBe(3);
+  expect(syncReview(progressed, new Set(['a', 'b', 'c']))).toMatchObject({ order: ['a', 'b'], cursor: 1 });
+});
+
+it('lists each missed sentence once even after a correct retry, and resets the note for a new round', () => {
+  const speech = { transcript: 'Give me two coffees, please.', explanation: '한 잔 대신 두 잔을 요청했어요.' };
+  let round = startReview(['a', 'b', 'c']);
+  round = assessReviewCard(round, 'a', false, speech);
+  round = assessReviewCard(round, 'b', false);
+  round = assessReviewCard(repeatPreviousCard(repeatPreviousCard(round)), 'a', false);
+  round = assessReviewCard(round, 'b', true);
+  round = assessReviewCard(round, 'c', true);
+  expect(round.failures).toBe(3);
+  expect(reviewNoteCards(round.mistakes)).toEqual([{ cardId: 'a', speech }, { cardId: 'b' }]);
+  expect(reviewNoteCards(restartReview(round).mistakes)).toEqual([]);
+});
+
+it('keeps accepted spoken alternatives in the note alongside any misses from the same round', () => {
+  const paraphrase = { transcript: 'Give me a coffee, please.' };
+  const pronunciation = { transcript: 'Can I put this back here?', acceptedWord: 'bag' };
+  const missed = assessReviewCard(startReview(['a', 'b', 'c']), 'a', false);
+  const retried = assessReviewCard(repeatPreviousCard(missed), 'a', true, paraphrase);
+  const exact = assessReviewCard(retried, 'b', true);
+  const round = assessReviewCard(exact, 'c', true, pronunciation);
+  expect(reviewNoteCards(round.mistakes)).toEqual([{ cardId: 'a' }]);
+  expect(reviewNoteCards(round.acceptedAlternatives)).toEqual([
+    { cardId: 'a', speech: paraphrase }, { cardId: 'c', speech: pronunciation },
+  ]);
+  expect(reviewNoteCards(restartReview(round).acceptedAlternatives)).toEqual([]);
 });
