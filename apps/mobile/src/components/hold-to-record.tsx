@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Platform, Pressable, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { File } from 'expo-file-system';
@@ -10,12 +10,13 @@ import { startBrowserRecording } from '../lib/browser-recording';
 import { registrationLimitReached } from '../lib/creation-input';
 import { useAppLanguage } from '../lib/app-language';
 import type { MessageKey } from '../lib/translation';
-import { Icon } from './icon';
+import { StudyControlButton } from './study-control-button';
 import { Label, usePalette } from './ui';
 
 type Phase = 'idle' | 'preparing' | 'recording' | 'processing';
 type Capture = { held: boolean; cancelled: boolean; started: number; stopping: boolean; stop?: () => Promise<{ uri: string; blob?: Blob }>; timer?: ReturnType<typeof setTimeout> };
 const options = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64000 };
+const timerCircumference = 2 * Math.PI * 48;
 
 function recordingErrorMessage(error: unknown, uploading: boolean, reviewing: boolean): MessageKey {
   const code = error instanceof Error ? error.message : '';
@@ -34,18 +35,17 @@ function recordingErrorMessage(error: unknown, uploading: boolean, reviewing: bo
 }
 
 export function HoldToRecord({
-  disabled, onText, onBusy, onError, compact = false, minimal = false, floating = false, reviewCardId, onReview,
+  disabled, onText, onBusy, onError, reviewCardId, onReview,
   mode = 'hold', consumeAutoStart, suspended = false,
 }: {
   reviewCardId?: string; onReview?(review: SpeechReview): void;
-  floating?: boolean; minimal?: boolean; compact?: boolean; disabled: boolean; onText(text: string): void; onBusy?(busy: boolean): void; onError(message: string): void;
+  disabled: boolean; onText(text: string): void; onBusy?(busy: boolean): void; onError(message: string): void;
   mode?: 'hold' | 'toggle'; consumeAutoStart?(): boolean; suspended?: boolean;
 }) {
   const c = usePalette();
   const { t } = useAppLanguage();
   const toggle = mode === 'toggle';
   const blocked = disabled || suspended;
-  const diameter = floating ? 76 : compact ? 64 : 104;
   const recorder = useAudioRecorder(options);
   const current = useRef<Capture | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -176,22 +176,21 @@ export function HoldToRecord({
     if (capture) { capture.held = false; void finish(capture); }
   }
 
-  const showingStop = toggle && (phase === 'recording' || phase === 'preparing');
+  const recording = phase === 'recording';
+  const showingStop = toggle && (recording || phase === 'preparing');
   const buttonLabel = reviewCardId ? '말해서 정답 확인'
-    : toggle ? (phase === 'recording' ? '녹음 끝내기' : phase === 'preparing' ? '녹음 취소' : '녹음 시작')
-    : compact ? '오늘 한 말을 담아보세요' : '누르고 말하기';
-  const elapsed = { seconds: Math.floor(seconds) };
-  const durationLabel = t('{seconds} / 30초', elapsed);
-  const recordingLabel = compact ? t('{seconds}초', elapsed) : `${t(toggle ? '녹음 중' : '듣고 있어요')} · ${durationLabel}`;
-  const captureLabel = phase === 'recording' ? recordingLabel
-    : phase === 'preparing' ? t(compact ? '준비 중…' : '마이크 준비 중…')
-    : phase === 'processing' ? t(compact ? '인식 중…' : '말한 내용을 글자로 바꾸고 있어요…')
-    : t(compact ? '오늘 한 말을 담아보세요' : '누르고 말하기');
+    : toggle ? (recording ? '녹음 끝내기' : phase === 'preparing' ? '녹음 취소' : '녹음 시작') : '누르고 말하기';
+  const durationLabel = t('{seconds} / 30초', { seconds: Math.floor(seconds) });
+  const statusLabel = recording ? (toggle ? `${t('녹음 중')} · ${durationLabel}` : durationLabel)
+    : phase === 'preparing' ? t('마이크 준비 중…')
+    : phase === 'processing' ? t(reviewCardId ? '확인 중…' : '말한 내용을 글자로 바꾸고 있어요…') : '';
 
-  return <View style={{ alignItems: 'center', gap: compact ? 2 : 14, paddingVertical: floating ? 0 : compact ? 4 : 10, ...(reviewCardId ? { width: diameter, height: floating ? diameter : 124, flexShrink: 0 } : {}) }}>
-    <Pressable accessibilityRole="button" accessibilityLabel={t(buttonLabel)}
+  return <View style={[styles.recorder, !reviewCardId && styles.creationRecorder]}>
+    {!!statusLabel && <View pointerEvents="none" style={reviewCardId ? styles.reviewStatus : undefined}>
+      <Label accessibilityLiveRegion="polite" style={{ fontSize: 13, lineHeight: 20, color: c.muted, textAlign: 'center' }}>{statusLabel}</Label>
+    </View>}
+    <StudyControlButton tone="mic" active={recording} icon={showingStop ? 'stop' : 'mic'} accessibilityLabel={t(buttonLabel)}
       accessibilityHint={t(reviewCardId ? '누르는 동안 녹음하고 손을 떼면 글자로 바꿉니다. 최대 30초입니다.' : '학습할 문장을 최대 30초까지 녹음합니다.')}
-      accessibilityState={{ disabled: blocked || phase === 'processing' }}
       disabled={blocked || phase === 'processing'}
       onPressIn={toggle ? undefined : () => void start()}
       onPressOut={toggle ? undefined : release}
@@ -199,26 +198,25 @@ export function HoldToRecord({
         if (!current.current) void start();
         else if (phase === 'preparing') cancel();
         else release();
-      } : undefined}
-      style={{ width: diameter, height: diameter, borderRadius: diameter / 2, borderWidth: compact ? 5 : 0, borderColor: c.card, alignItems: 'center', justifyContent: 'center', backgroundColor: phase === 'recording' ? c.ink : c.accent, opacity: blocked || phase === 'processing' ? 0.5 : 1 }}>
-      {!toggle && phase === 'recording' && <View pointerEvents="none" style={{ position: 'absolute', inset: 0 }}>
+      } : undefined}>
+      {!toggle && recording && <View style={StyleSheet.absoluteFill}>
         <Svg width="100%" height="100%" viewBox="0 0 104 104" aria-hidden>
-          <Circle cx={52} cy={52} r={48} fill="none" stroke={c.border} strokeWidth={4} />
-          <Circle cx={52} cy={52} r={48} fill="none" stroke={c.accent} strokeWidth={4} strokeLinecap="round" strokeDasharray={`${2 * Math.PI * 48}`} strokeDashoffset={2 * Math.PI * 48 * (1 - seconds / 30)} transform="rotate(-90 52 52)" />
+          <Circle cx={52} cy={52} r={48} fill="none" stroke="rgba(133,74,48,0.24)" strokeWidth={4} />
+          <Circle cx={52} cy={52} r={48} fill="none" stroke="#854A30" strokeWidth={4} strokeLinecap="round"
+            strokeDasharray={`${timerCircumference}`} strokeDashoffset={timerCircumference * (1 - seconds / 30)} transform="rotate(-90 52 52)" />
         </Svg>
       </View>}
-      {showingStop
-        ? <View style={{ width: 22, height: 22, borderRadius: 4, backgroundColor: phase === 'recording' ? c.background : '#20201E' }} />
-        : <Icon name="mic" size={compact ? 24 : 38} color={phase === 'recording' ? c.background : '#20201E'} />}
-    </Pressable>
-    {toggle && phase === 'recording' && <View accessibilityRole="progressbar" accessibilityLabel={t('녹음 시간')}
+    </StudyControlButton>
+    {toggle && recording && <View accessibilityRole="progressbar" accessibilityLabel={t('녹음 시간')}
       aria-valuemin={0} aria-valuemax={30} aria-valuenow={Math.floor(seconds)}
       style={{ width: '100%', maxWidth: 280, height: 6, borderRadius: 3, backgroundColor: c.border, overflow: 'hidden' }}>
       <View style={{ height: '100%', width: `${seconds / 30 * 100}%`, borderRadius: 3, backgroundColor: c.accent }} />
     </View>}
-    {!reviewCardId && (!minimal || phase !== 'idle') && <Label accessibilityLiveRegion="polite" style={{ fontWeight: '600', fontSize: compact ? 11 : 16, lineHeight: compact ? 16 : 24 }}>{captureLabel}</Label>}
-    {reviewCardId && <View pointerEvents="none" style={{ position: 'absolute', ...(floating ? { bottom: diameter + 8 } : { top: 128 }), left: (diameter - 180) / 2, width: 180, alignItems: 'center' }}>
-      <Label accessibilityLiveRegion="polite" style={{ fontSize: 13, lineHeight: 20, color: c.muted, textAlign: 'center' }}>{phase === 'recording' ? durationLabel : phase === 'preparing' ? t('마이크 준비 중…') : phase === 'processing' ? t('확인 중…') : ''}</Label>
-    </View>}
   </View>;
 }
+
+const styles = StyleSheet.create({
+  recorder: { alignItems: 'center', gap: 8 },
+  creationRecorder: { paddingVertical: 8 },
+  reviewStatus: { position: 'absolute', bottom: '100%', marginBottom: 4, left: -56, right: -56 },
+});

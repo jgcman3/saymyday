@@ -14,6 +14,7 @@ export type Profile = {
   last_app_entry_day?: string | null;
   starter_step?: number | null;
   onboarding_welcome_pending?: boolean;
+  home_guide_pending?: boolean;
   account_deletion_requested_at?: string | null;
 };
 export type Card = { id: string; source: string; answer: string; target_language: TargetLanguage; created_day: string; created_at: string; review_restart_day?: string | null };

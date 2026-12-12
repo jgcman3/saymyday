@@ -9,7 +9,7 @@ import { useApp } from '../lib/state';
 import { studyWidgetAvailable, updateStudyWidget } from '../lib/study-widget';
 
 export function DeviceLearningTools() {
-  const { daily, profile, ready, session, today } = useApp();
+  const { catalog, daily, profile, ready, session, today } = useApp();
   const { language } = useAppLanguage();
   const navigation = useRootNavigationState();
   const userId = profile?.id === session?.user.id ? profile?.id : undefined;
@@ -56,8 +56,10 @@ export function DeviceLearningTools() {
 
   useEffect(() => {
     if (!ready || !studyWidgetAvailable) return;
-    const days = profile ? streakProgress(daily.map(day => day.day), today).current : 0;
-    void updateStudyWidget(days, language).catch(() => {});
-  }, [daily, language, profile, ready, today]);
+    const days = canOpenReminder ? streakProgress(daily.map(day => day.day), today).current : 0;
+    const review = canOpenReminder ? { today, timezone: profile.timezone, sentences: catalog.groups.all
+      .filter(item => item.scheduled || item.group === '1-day').map(item => item.card.source) } : undefined;
+    void updateStudyWidget(days, language, review).catch(() => {});
+  }, [canOpenReminder, catalog, daily, language, profile, ready, today]);
   return null;
 }

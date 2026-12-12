@@ -4,11 +4,25 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { validateEnvironment } = require('../../config/validate-environment.cjs');
+
+function readInstallUrl(value: string | undefined, platform: 'ios' | 'android') {
+  if (!value?.trim()) return undefined;
+  const url = new URL(value.trim());
+  const valid = platform === 'ios'
+    ? (url.host === 'apps.apple.com' && /\/id\d+\/?$/.test(url.pathname))
+      || (url.host === 'testflight.apple.com' && /^\/join\/[a-z0-9]+\/?$/i.test(url.pathname))
+    : url.host === 'play.google.com' && url.pathname === '/store/apps/details' && Boolean(url.searchParams.get('id'));
+  if (url.protocol !== 'https:' || url.username || url.password || !valid) throw new Error(`Invalid ${platform} app install URL`);
+  return url.href;
+}
+
 export default (): ExpoConfig => {
   const environment = process.env.APP_ENV ?? 'local';
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'http://127.0.0.1:56321';
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
   const target = validateEnvironment(environment, url);
+  const iosInstallUrl = readInstallUrl(process.env.EXPO_PUBLIC_IOS_INSTALL_URL, 'ios');
+  const androidInstallUrl = readInstallUrl(process.env.EXPO_PUBLIC_ANDROID_INSTALL_URL, 'android');
   const appIcon = './assets/saymyday-app-icon.png';
   const accountFile = resolve(__dirname, '../../.local/test-account.json');
   // Disposable local credentials are intentionally exposed only in local app config.
@@ -30,7 +44,7 @@ export default (): ExpoConfig => {
       ['expo-localization', { supportedLocales: ['ko', 'en', 'ja', 'ar'] }],
       'expo-notifications',
       ['expo-widgets', { widgets: [{
-        name: 'StudyWidget', displayName: '오늘도 한 문장', description: '최근 연속 학습을 확인하고 오늘의 문장을 연습해요.',
+        name: 'StudyWidget', displayName: '오늘도 한 문장', description: '오늘의 문장 중 하나를 골라 보여줘요.',
         ios: { supportedFamilies: ['systemSmall', 'systemMedium'] },
       }] }],
       ['expo-audio', { microphonePermission: '말한 내용을 학습할 문장으로 등록하려면 마이크가 필요합니다.', recordAudioAndroid: true }],
@@ -39,6 +53,7 @@ export default (): ExpoConfig => {
     experiments: { typedRoutes: true },
     extra: {
       environment, supabaseUrl: url, supabaseKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '', scheme: target.scheme,
+      iosInstallUrl, androidInstallUrl,
       androidPushConfigured: Boolean(googleServicesFile),
       eas: { projectId: '71d3f1e8-de5f-4330-84a9-9c979eaf307d' },
       ...(localTestAccount ? { localTestAccount } : {}),

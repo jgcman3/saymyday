@@ -1,5 +1,5 @@
 import { Pressable, View } from 'react-native';
-import type { ReactElement } from 'react';
+import type { ComponentRef, ReactElement, Ref } from 'react';
 import type { StreakTitle } from '../../../../packages/domain/progress';
 import { useAppLanguage } from '../lib/app-language';
 import { translateMilestone } from '../lib/translation';
@@ -7,8 +7,9 @@ import { StreakOrnament } from './achievement-ornaments';
 import { Icon } from './icon';
 import { Label, usePalette } from './ui';
 
-export function StudySummary({ streak, practicedToday, streakTitle, trailing, onStreakPress }: {
-  streak: number; practicedToday: boolean; streakTitle?: StreakTitle; trailing?: ReactElement; onStreakPress?(): void;
+export function StudySummary({ streak, practicedToday, streakTitle, trailing, streakRef, onStreakPress }: {
+  streak: number; practicedToday: boolean; streakTitle?: StreakTitle; trailing?: ReactElement;
+  streakRef?: Ref<ComponentRef<typeof View>>; onStreakPress?(): void;
 }) {
   const c = usePalette();
   const { language, t } = useAppLanguage();
@@ -23,7 +24,7 @@ export function StudySummary({ streak, practicedToday, streakTitle, trailing, on
     {onStreakPress && <Icon name="chevron" size={14} color={c.muted} />}
   </View>;
   return <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-    {onStreakPress ? <Pressable accessibilityRole="button" accessibilityLabel={`${description}, ${t('연속 지도')}`} onPress={onStreakPress}
+    {onStreakPress ? <Pressable ref={streakRef} accessibilityRole="button" accessibilityLabel={`${description}, ${t('연속 지도')}`} onPress={onStreakPress}
       style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}>{indicator}</Pressable> : indicator}
     {trailing}
   </View>;

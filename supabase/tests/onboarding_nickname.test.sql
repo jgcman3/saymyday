@@ -6,7 +6,7 @@ insert into auth.users(id, email) values
   ('e3000000-0000-4000-8000-000000000001', 'nickname-chosen@test.invalid'),
   ('e3000000-0000-4000-8000-000000000002', 'nickname-invalid@test.invalid');
 
-select ok(not has_function_privilege('anon', 'public.onboard(text,text,text,text,text)', 'execute'), 'onboarding with a nickname requires authentication');
+select ok(not has_function_privilege('anon', 'public.onboard(text,text,text,text,text,uuid)', 'execute'), 'onboarding with a nickname requires authentication');
 select ok(to_regprocedure('public.onboard(text,text,text)') is null, 'there is no onboarding endpoint that generates a nickname');
 
 set local role authenticated;

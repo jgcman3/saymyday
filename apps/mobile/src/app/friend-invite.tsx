@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Platform, Share, StyleSheet, TextInput } from 'react-native';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import * as Linking from 'expo-linking';
+import { Redirect, router } from 'expo-router';
 import type { Profile } from '../../../../packages/contracts';
 import { LaunchScreen } from '../components/launch-screen';
 import { Button, Label, Panel, Screen, styles, usePalette } from '../components/ui';
-import { clearFriendInvite, friendInviteCode, rememberFriendInvite } from '../lib/friend-invite';
+import { friendInviteCode, inviteCodeError } from '../lib/friend-invite';
 import { useAppLanguage } from '../lib/app-language';
 import { useApp } from '../lib/state';
 import { supabase } from '../lib/supabase';
@@ -16,47 +15,22 @@ function backToFriends() {
 }
 
 export default function FriendInvite() {
-  const { invite } = useLocalSearchParams<{ invite?: string }>();
-  const { profile, ready, session } = useApp();
-  const incoming = friendInviteCode(invite);
-
+  const { profile, ready } = useApp();
   if (!ready) return <LaunchScreen />;
-  if (profile) return <InviteForm key={`${profile.id}:${incoming ?? ''}`} profile={profile} incoming={incoming} />;
-  if (!incoming) return <Redirect href="/" />;
-  return <GuestInvite code={incoming} signedIn={Boolean(session)} />;
-}
-
-function GuestInvite({ code, signedIn }: { code: string; signedIn: boolean }) {
-  const { t } = useAppLanguage();
-  const [busy, setBusy] = useState(false);
-  async function continueSignup() {
-    setBusy(true);
-    await rememberFriendInvite(code);
-    router.replace('/');
+  if (!profile || profile.starter_step != null || profile.onboarding_welcome_pending || profile.account_deletion_requested_at) {
+    return <Redirect href="/" />;
   }
-  return <Screen onBack={() => router.replace('/')} backDisabled={busy}>
-    <Label accessibilityRole="header" style={styles.title}>{t('친구 초대가 도착했어요.')}</Label>
-    <Label style={styles.subtitle}>{t('학습 설정을 마치면 친구 초대를 수락할 수 있어요.')}</Label>
-    <Button title={t(signedIn ? '가입 계속하기' : '로그인하고 계속하기')} disabled={busy} onPress={() => void continueSignup()} />
-  </Screen>;
+  return <InviteForm key={profile.id} profile={profile} />;
 }
 
-function inviteError(code?: string) {
-  if (code === 'invalid_friend_code') return '초대 코드를 찾을 수 없어요. 친구에게 코드를 다시 받아 주세요.';
-  if (code === 'self_friend_invite') return '내 초대 코드는 사용할 수 없어요.';
-  return '연결을 확인하고 다시 시도해 주세요.';
-}
-
-function InviteForm({ profile, incoming }: { profile: Profile; incoming: string | null }) {
+function InviteForm({ profile }: { profile: Profile }) {
   const c = usePalette();
   const { t } = useAppLanguage();
   const { refresh } = useApp();
   const [ownCode, setOwnCode] = useState(profile.friend_invite_code ?? null);
-  const [received, setReceived] = useState(incoming ?? '');
+  const [received, setReceived] = useState('');
   const [busy, setBusy] = useState<'create' | 'accept' | 'share' | null>(null);
   const [message, setMessage] = useState('');
-
-  useEffect(() => { if (incoming) void clearFriendInvite(incoming); }, [incoming]);
 
   const inputStyle = [inviteStyles.input, { borderColor: c.border, color: c.ink }];
 
@@ -66,27 +40,22 @@ function InviteForm({ profile, incoming }: { profile: Profile; incoming: string 
     try {
       const { data, error } = await supabase.rpc('prepare_friend_invite');
       const code = friendInviteCode(data);
-      if (error || !code) { setMessage(t(inviteError(error?.message))); return; }
+      if (error || !code) throw new Error('invite_unavailable');
       setOwnCode(code);
       void refresh().catch(() => {});
-    } catch { setMessage(t(inviteError())); }
+    } catch { setMessage(t('연결을 확인하고 다시 시도해 주세요.')); }
     finally { setBusy(null); }
   }
 
-  async function shareInvite() {
+  async function shareCode() {
     if (!ownCode || busy) return;
     setBusy('share'); setMessage('');
     try {
-      const link = Linking.createURL('friend-invite', { queryParams: { invite: ownCode } });
       if (Platform.OS === 'web') {
-        if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(link);
-          setMessage(t('초대 링크를 복사했어요.'));
-        } else {
-          setMessage(t('초대 코드를 선택해 복사해 주세요.'));
-        }
+        await navigator.clipboard.writeText(ownCode);
+        setMessage(t('초대 코드를 복사했어요.'));
       } else {
-        await Share.share({ message: t('SayMyDay에서 함께 연습해요.\n{link}\n\n초대 코드 {code}', { link, code: ownCode }) });
+        await Share.share({ message: ownCode });
       }
     } catch { setMessage(t('초대 코드를 선택해 복사해 주세요.')); }
     finally { setBusy(null); }
@@ -95,34 +64,35 @@ function InviteForm({ profile, incoming }: { profile: Profile; incoming: string 
   async function acceptInvite() {
     if (busy) return;
     const code = friendInviteCode(received);
-    if (!code) { setMessage(t('받은 초대 코드나 링크를 확인해 주세요.')); return; }
+    if (!code) { setMessage(t('받은 초대 코드를 확인해 주세요.')); return; }
     setBusy('accept'); setMessage('');
     try {
       const { data, error } = await supabase.rpc('accept_friend_invite', { p_code: code });
-      if (error) { setMessage(t(inviteError(error.message))); return; }
+      if (error) { setMessage(t(inviteCodeError(error.message) ?? '연결을 확인하고 다시 시도해 주세요.')); return; }
       if (data === false) { setMessage(t('이미 친구로 연결되어 있어요.')); return; }
       await refresh().catch(() => {});
       router.dismissTo('/friends');
-    } catch { setMessage(t(inviteError())); }
+    } catch { setMessage(t('연결을 확인하고 다시 시도해 주세요.')); }
     finally { setBusy(null); }
   }
 
   return <Screen onBack={backToFriends} backDisabled={Boolean(busy)}>
-    <Label accessibilityRole="header" style={styles.title}>{t(incoming ? '친구 초대 받기' : '친구 초대')}</Label>
-    {!incoming && <Panel style={inviteStyles.panel}>
+    <Label accessibilityRole="header" style={styles.title}>{t('친구 초대')}</Label>
+    <Panel style={inviteStyles.panel}>
       <Label accessibilityRole="header" style={inviteStyles.sectionTitle}>{t('내 초대 코드')}</Label>
+      <Label style={styles.subtitle}>{t('친구가 이 코드로 처음 가입하면 문장 등록 10개를 받아요.')}</Label>
       {ownCode && <>
         <Label selectable style={[inviteStyles.code, { backgroundColor: c.background }]}>{ownCode}</Label>
-        <Button title={t(Platform.OS === 'web' ? '초대 링크 복사' : '초대 공유하기')} icon="arrow" disabled={Boolean(busy)} onPress={() => void shareInvite()} />
+        <Button title={t(Platform.OS === 'web' ? '초대 코드 복사' : '초대 코드 공유')} icon="arrow" disabled={Boolean(busy)} onPress={() => void shareCode()} />
       </>}
       {!ownCode && <Button title={t('초대 코드 만들기')} disabled={Boolean(busy)} onPress={() => void createInvite()} />}
-    </Panel>}
+    </Panel>
     <Panel style={inviteStyles.panel}>
       <Label accessibilityRole="header" style={inviteStyles.sectionTitle}>{t('받은 초대')}</Label>
-      <TextInput accessibilityLabel={t('받은 초대 코드 또는 링크')} value={received} editable={!busy} onChangeText={setReceived}
-        autoCapitalize="none" autoCorrect={false} maxLength={500} placeholder={t('초대 코드 또는 링크')}
+      <TextInput accessibilityLabel={t('받은 초대 코드')} value={received} editable={!busy} onChangeText={setReceived}
+        autoCapitalize="none" autoCorrect={false} maxLength={80} placeholder={t('초대 코드')}
         placeholderTextColor={c.muted} style={inputStyle} />
-      <Button title={t('친구 추가')} secondary={!incoming} disabled={!received.trim() || Boolean(busy)} onPress={() => void acceptInvite()} />
+      <Button title={t('친구 추가')} secondary disabled={!received.trim() || Boolean(busy)} onPress={() => void acceptInvite()} />
     </Panel>
     {!!message && <Label accessibilityLiveRegion="polite">{message}</Label>}
   </Screen>;

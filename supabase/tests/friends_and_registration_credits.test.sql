@@ -45,8 +45,8 @@ select is((select invite_remaining from public.today_registration_status()), 0, 
 select set_config('test.friends.invitee_code', public.prepare_friend_invite()::text, true);
 
 select set_config('request.jwt.claim.sub', 'f1000000-0000-4000-8000-000000000001', true);
-select is(public.accept_friend_invite(current_setting('test.friends.invitee_code')::uuid), false, 'a reciprocal invite cannot pay again');
-select is((select invite_remaining from public.today_registration_status()), 10, 'one accepted friend grants ten credits');
+select is(public.accept_friend_invite(current_setting('test.friends.invitee_code')::uuid), false, 'a reciprocal invite cannot create another friendship');
+select is((select invite_remaining from public.today_registration_status()), 0, 'connecting existing accounts does not grant credits');
 select is_empty($$select * from public.today_active_friends()$$, 'inactive friends are absent from Home');
 
 select set_config('request.jwt.claim.sub', 'f1000000-0000-4000-8000-000000000002', true);
@@ -64,7 +64,7 @@ set local role authenticated;
 select is_empty($$select * from public.today_active_friends()$$, 'a visit on a previous day does not appear on Home');
 
 select set_config('request.jwt.claim.sub', 'f1000000-0000-4000-8000-000000000003', true);
-select is(public.accept_friend_invite(current_setting('test.friends.inviter_code')::uuid), true, 'a second friend can accept the same link');
+select is(public.accept_friend_invite(current_setting('test.friends.inviter_code')::uuid), true, 'a second friend can accept the same code');
 select results_eq($$select display_name from public.list_friends()$$, $$values ('윤아'::text)$$, 'friends of friends are private');
 
 reset role;
@@ -90,7 +90,7 @@ insert into public.translation_previews(id, user_id, source, answer, target_lang
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'f1000000-0000-4000-8000-000000000001', true);
-select is((select invite_remaining from public.today_registration_status()), 20, 'accepted invite credits accumulate');
+select is((select invite_remaining from public.today_registration_status()), 0, 'multiple existing-account invites still grant no credits');
 select results_eq($$select target_language, longest_streak, peak_remembered, studied_today from public.list_friends() where display_name = '민준'$$,
   $$values ('en'::text, 7, 60, true)$$, 'friend summaries use the friend’s learning day and active language');
 select results_eq($$select display_name, active_total from public.today_active_friends() order by display_name$$,
@@ -112,11 +112,11 @@ select is_empty($$select id from public.profiles where id = 'f1000000-0000-4000-
 select lives_ok($$select public.save_card('f2000000-0000-4000-8000-000000000001', 'f3000000-0000-4000-8000-000000000001')$$,
   'remaining daily quota can be spent');
 select results_eq($$select daily_remaining, signup_remaining, invite_remaining from public.today_registration_status()$$,
-  $$values (0, 30, 20)$$, 'daily quota is used before carried credits');
+  $$values (0, 30, 0)$$, 'daily quota is used before carried credits');
 select lives_ok($$select public.save_card('f2000000-0000-4000-8000-000000000002', 'f3000000-0000-4000-8000-000000000002')$$,
   'signup balance can be spent after the daily limit');
 select results_eq($$select registered, signup_remaining, invite_remaining from public.today_registration_status()$$,
-  $$values (6, 29, 20)$$, 'signup credits reduce the balance once and count as registrations');
+  $$values (6, 29, 0)$$, 'signup credits reduce the balance once and count as registrations');
 
 reset role;
 update public.profiles set signup_remaining = 0, invite_remaining = 1 where id = 'f1000000-0000-4000-8000-000000000001';

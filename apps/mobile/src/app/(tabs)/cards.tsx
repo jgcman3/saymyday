@@ -9,7 +9,7 @@ import { useAppLanguage } from '../../lib/app-language';
 import { useApp } from '../../lib/state';
 import { exposeCardAnswer, supabase } from '../../lib/supabase';
 import { emptyStudyHistory } from '../../lib/study-library';
-import { Label, Panel, ScreenBottomInset, styles, usePalette } from '../../components/ui';
+import { Label, Panel, ScreenBottomInset, sentenceTypography, styles, usePalette } from '../../components/ui';
 import { groupNames, type ClassifiedCard } from '../../../../../packages/domain/practice';
 
 const filters = ['all', '1-day', '3-day', '7-day', '14-day', 'remembered'] as const;
@@ -146,8 +146,8 @@ const SentenceListCard = memo(function SentenceListCard({ card, history, back, m
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${text}, ${t(back ? '원문 보기' : '정답 보기')}`}
         accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => void flip()}
-        style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}>
-        <Label style={{ fontSize: 18, lineHeight: 27, fontWeight: '600' }}>{text}</Label>
+        style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' }}>
+        <Label style={[sentenceTypography, { fontSize: 18, lineHeight: 27 }]}>{text}</Label>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`${card.source}, ${t('문장 삭제')}`}
         onPress={() => router.push({ pathname: '/delete-cards', params: { id: card.id } })}

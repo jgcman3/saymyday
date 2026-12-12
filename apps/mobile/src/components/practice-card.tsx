@@ -1,10 +1,12 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HoldToRecord } from './hold-to-record';
+import { useHomeGuideAnchors } from './first-home-guide';
+import { reviewControlTones, StudyControlButton } from './study-control-button';
 import { languageNames } from '../lib/language-names';
 import { canStartReviewSwipe, swipeReview, swipeReviewDistance } from '../lib/swipe-review';
 import { Icon } from './icon';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, PanResponder, Platform, Pressable, View } from 'react-native';
+import { ActivityIndicator, Animated, PanResponder, Platform, Pressable, StyleSheet, useColorScheme, useWindowDimensions, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
@@ -15,14 +17,13 @@ import { useAppLanguage } from '../lib/app-language';
 import { useApp } from '../lib/state';
 import { api, cardAudioUrl, exposeCardAnswer } from '../lib/supabase';
 import { emptyStudyHistory } from '../lib/study-library';
-import { Button, Label, Panel, Screen, ScreenBottomInset, FloatingBack, usePalette } from './ui';
+import { Button, Label, Panel, Screen, ScreenBottomInset, FloatingBack, sentenceTypography, usePalette } from './ui';
 
 const speechPreviewMs = 2000;
 const nativeCardAnimation = Platform.OS !== 'web';
-const actionSize = 56;
 const reviewActions = {
-  failure: { color: '#C76727', icon: 'cross', label: '다시 연습', hint: '왼쪽으로 밀어도 선택할 수 있어요.' },
-  success: { color: '#288451', icon: 'check', label: '기억함', hint: '오른쪽으로 밀어도 선택할 수 있어요.' },
+  failure: { color: reviewControlTones.failure.base, icon: 'retry', label: '다시 연습', hint: '왼쪽으로 밀어도 선택할 수 있어요.' },
+  success: { color: reviewControlTones.success.base, icon: 'check', label: '기억함', hint: '오른쪽으로 밀어도 선택할 수 있어요.' },
 } as const;
 const speechRetryMessages = {
   unclear_audio: '음성이 또렷하지 않아요. 다시 말해 주세요.',
@@ -31,13 +32,18 @@ const speechRetryMessages = {
   unconfirmed_meaning: '자동 판정을 확정하지 못했어요. 인식된 문장을 보고 직접 선택하거나 다시 말해 주세요.',
   unavailable: '음성 판정에 연결하지 못했어요. 다시 시도해 주세요.',
 } as const;
-const cardFaceStyle = { height: 114, paddingHorizontal: 10, paddingVertical: 4, justifyContent: 'center', overflow: 'hidden' } as const;
-const cardTextHeight = cardFaceStyle.height - 2 * cardFaceStyle.paddingVertical;
+const cardFaceStyle = { minHeight: 114, minWidth: 0, paddingHorizontal: 10, paddingVertical: 4, justifyContent: 'center' } as const;
+const sentenceFaceStyle = { width: '100%', minWidth: 0, flexShrink: 0, justifyContent: 'center' } as const;
+const cardTextHeight = cardFaceStyle.minHeight - 2 * cardFaceStyle.paddingVertical;
 const cardControlSize = 44;
 const cardInfoStyle = { fontSize: 13, lineHeight: 18 } as const;
 const cardControlStyle = { width: cardControlSize, height: cardControlSize, alignItems: 'center', justifyContent: 'center' } as const;
+const cardDepth = {
+  light: { edge: '#DEDDD6', shadow: 'rgba(32,32,30,0.13)', sheen: 'rgba(255,255,255,0.70)' },
+  dark: { edge: '#302F2D', shadow: 'rgba(0,0,0,0.36)', sheen: 'rgba(255,255,255,0.08)' },
+} as const;
 const cardFontSize = 30;
-const minimumCardFontSize = 5;
+const minimumCardFontSize = 16;
 type GradedSpeech = Exclude<SpeechReview, { result: 'retry' }>;
 
 function speechResultLabel(review: GradedSpeech, t: ReturnType<typeof useAppLanguage>['t']): string {
@@ -51,11 +57,12 @@ function speechResultLabel(review: GradedSpeech, t: ReturnType<typeof useAppLang
 function CardSentence({ text, selectable = false }: { text: string; selectable?: boolean }) {
   const [fontSize, setFontSize] = useState(cardFontSize);
   return <Label selectable={selectable}
-    style={{ flexShrink: 0, fontSize, lineHeight: Math.round(fontSize * 1.4), fontWeight: '600', textAlign: 'center' }}
+    style={[sentenceTypography, { width: '100%', minWidth: 0, flexShrink: 0, fontSize, lineHeight: Math.round(fontSize * 1.4), textAlign: 'center' }]}
     onLayout={({ nativeEvent: { layout: { height } } }) => {
       if (height <= cardTextHeight || fontSize <= minimumCardFontSize) return;
+      // Keep very long sentences readable by letting the card grow once it reaches the minimum size.
       const estimatedSize = Math.floor(fontSize * Math.sqrt(cardTextHeight / height));
-      setFontSize(Math.max(minimumCardFontSize, Math.min(fontSize - 1, estimatedSize)));
+      setFontSize(Math.max(minimumCardFontSize, estimatedSize));
     }}>{text}</Label>;
 }
 
@@ -66,19 +73,17 @@ function ReviewActionButton({ result, progress, disabled, flipping, onPress }: {
   flipping: boolean;
   onPress(): void;
 }) {
-  const c = usePalette();
   const { t } = useAppLanguage();
   const { color, icon, label, hint } = reviewActions[result];
-  const blocked = disabled || flipping;
-  return <Pressable accessibilityRole="button" accessibilityLabel={t(label)} accessibilityHint={t(hint)}
-    accessibilityState={{ disabled: blocked }} disabled={blocked} onPress={onPress}
-    style={({ pressed }) => ({ width: actionSize, height: actionSize, borderRadius: actionSize / 2, borderWidth: 1,
-      borderColor: color, backgroundColor: c.card, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
-      opacity: disabled ? 0.4 : pressed && !blocked ? 0.7 : 1 })}>
-    <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, opacity: progress, backgroundColor: color }} />
-    <Icon name={icon} color={c.ink} size={26} />
-  </Pressable>;
+  return <StudyControlButton tone={result} icon={icon} accessibilityLabel={t(label)} accessibilityHint={t(hint)}
+    disabled={disabled} locked={flipping} onPress={onPress}>
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: Animated.multiply(progress, 0.24), backgroundColor: color }]} />
+  </StudyControlButton>;
 }
+
+const controlStyles = StyleSheet.create({
+  row: { flexDirection: 'row', alignSelf: 'center', justifyContent: 'center', alignItems: 'center', gap: 24 },
+});
 
 export function PracticeCard({ id, mode, title, onComplete, header, footer, onExit, onPrevious, position }: {
   id: string; mode: 'practice' | 'review'; title?: string; header?: ReactNode; footer?: ReactNode; onExit?(): void; onPrevious?(): void;
@@ -87,7 +92,11 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
 }) {
   const { cardById, history, profile, recordStudy, today } = useApp(); const c = usePalette(); const player = useAudioPlayer(null);
   const { t } = useAppLanguage();
+  const depth = cardDepth[useColorScheme() === 'dark' ? 'dark' : 'light'];
   const insets = useSafeAreaInsets();
+  const guide = useHomeGuideAnchors();
+  const { width, fontScale } = useWindowDimensions();
+  const textLayoutKey = `${width}:${fontScale}`;
   const bottomInset = Math.max(16, insets.bottom + 8) + 72;
   const card = cardById.get(id);
   const isReview = mode === 'review';
@@ -114,6 +123,8 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
   const threshold = swipeReviewDistance(cardWidth);
   const failureProgress = dragX.interpolate({ inputRange: [-threshold, 0], outputRange: [1, 0], extrapolate: 'clamp' });
   const successProgress = dragX.interpolate({ inputRange: [0, threshold], outputRange: [0, 1], extrapolate: 'clamp' });
+  const failureFeedback = evaluation ? Number(!evaluation.success) : failureProgress;
+  const successFeedback = evaluation ? Number(evaluation.success) : successProgress;
   const lastDrag = useRef(0);
   const cardMoved = useRef(false);
   const exposing = useRef(false);
@@ -246,14 +257,14 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
   if (!profile) return <Redirect href="/" />;
   if (!card) return <Screen><Label>{t('문장을 불러올 수 없어요.')}</Label><Button title={t('내 문장으로 돌아가기')} onPress={() => router.replace('/(tabs)/cards')} /></Screen>;
   const faceText = back ? card.answer : card.source;
-  const microphone = <HoldToRecord minimal floating disabled={back || busy || !!evaluation} reviewCardId={id} onText={() => {}}
+  const microphone = <HoldToRecord disabled={back || busy || !!evaluation} reviewCardId={id} onText={() => {}}
     onBusy={value => { voiceActive.current = value; setVoiceBusy(value); if (value) setSpeechReview(null); }} onError={setMessage}
     onReview={review => {
       if (!mounted.current) return;
       setSpeechReview(review);
       if (review.result !== 'retry') void evaluate(review.result === 'success', review);
     }} />;
-  return <View style={{ flex: 1, backgroundColor: c.background }}><ScreenBottomInset.Provider value={bottomInset}><Screen footer={footer} scrollEnabled={!dragging} bounces={false}>
+  return <View style={{ flex: 1, backgroundColor: c.background }}><ScreenBottomInset.Provider value={bottomInset}><Screen footer={footer} scroll={guide?.scroll} scrollEnabled={!dragging} bounces={false}>
     {header}
     <View {...pan.panHandlers} onLayout={event => setCardWidth(event.nativeEvent.layout.width)} style={{ marginVertical: 8 }}>
       <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: c.border, borderRadius: 24, transform: [{ rotate: '-3deg' }] }} />
@@ -261,17 +272,20 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
         opacity: dragX.interpolate({ inputRange: [-400, -180, 0, 180, 400], outputRange: [0, 1, 1, 1, 0], extrapolate: 'clamp' }),
         transform: [{ translateX: dragX }, { translateY: arcLift }, { rotate: tilt }],
       }}>
-      <Panel style={{ paddingHorizontal: 14, paddingVertical: 8, gap: 0 }}>
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 22, backgroundColor: depth.edge,
+        transform: [{ translateY: 4 }], boxShadow: `0px 5px 16px ${depth.shadow}` }]} />
+      <Panel style={{ paddingHorizontal: 14, paddingVertical: 8, gap: 0,
+        boxShadow: `inset 0px 2px 3px ${depth.sheen}` }}>
         <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, borderRadius: 22, backgroundColor: reviewActions.success.color,
-          opacity: successProgress.interpolate({ inputRange: [0, 1], outputRange: [0, 0.14] }) }} />
+          opacity: Animated.multiply(successFeedback, 0.18) }} />
         <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, borderRadius: 22, backgroundColor: reviewActions.failure.color,
-          opacity: failureProgress.interpolate({ inputRange: [0, 1], outputRange: [0, 0.14] }) }} />
+          opacity: Animated.multiply(failureFeedback, 0.18) }} />
         <View pointerEvents="none" style={{ position: 'absolute', top: 12, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Animated.View style={{ opacity: failureProgress }}><Icon name={reviewActions.failure.icon} size={28} color={reviewActions.failure.color} /></Animated.View>
-          <Animated.View style={{ opacity: successProgress }}><Icon name={reviewActions.success.icon} size={28} color={reviewActions.success.color} /></Animated.View>
+          <Animated.View style={{ opacity: failureFeedback }}><Icon name={reviewActions.failure.icon} size={28} color={reviewActions.failure.color} /></Animated.View>
+          <Animated.View style={{ opacity: successFeedback }}><Icon name={reviewActions.success.icon} size={28} color={reviewActions.success.color} /></Animated.View>
         </View>
         {/* Matching the control row's height keeps the sentence centered in the card. */}
-        <View style={{ minHeight: cardControlSize, paddingHorizontal: 36 }}>
+        <View ref={guide?.card} collapsable={guide ? false : undefined} style={{ minHeight: cardControlSize, paddingHorizontal: 36 }}>
           {title && !speechGraded && <Label accessibilityRole="header" style={[cardInfoStyle, { fontWeight: '600', textAlign: 'center' }]}>{title}</Label>}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 10 }}>
             {stageLabel && <Label style={[cardInfoStyle, { color: c.muted, fontWeight: '600' }]}>{t(stageLabel)}</Label>}
@@ -285,12 +299,22 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
           </Label>}
         </View>
         {speechGraded ? <View accessibilityLiveRegion="polite" style={cardFaceStyle}>
-          <CardSentence key={speechReview.transcript} text={speechReview.transcript} selectable />
+          <CardSentence key={`${textLayoutKey}:${speechReview.transcript}`} text={speechReview.transcript} selectable />
         </View> : <Pressable accessibilityRole="button" accessibilityLabel={faceText}
           accessibilityLanguage={back ? card.target_language : profile.source_language}
           accessibilityHint={t(back ? '원문 보기' : '정답 보기')} accessibilityState={{ disabled: locked }} disabled={locked}
           onPressIn={() => { cardMoved.current = false; }} onPress={() => { if (!cardMoved.current) void flip(); }} style={cardFaceStyle}>
-          <CardSentence key={`${back}:${faceText}`} text={faceText} />
+          {/* Both faces contribute to one layout, and only the active face is visible. */}
+          <View pointerEvents="none" style={{ flexDirection: 'row' }}>
+            <View style={[sentenceFaceStyle, { opacity: back ? 0 : 1 }]} aria-hidden={back}
+              accessibilityElementsHidden={back} importantForAccessibility={back ? 'no-hide-descendants' : 'auto'}>
+              <CardSentence key={`${textLayoutKey}:${card.source}`} text={card.source} />
+            </View>
+            <View style={[sentenceFaceStyle, { marginStart: '-100%', opacity: back ? 1 : 0 }]} aria-hidden={!back}
+              accessibilityElementsHidden={!back} importantForAccessibility={back ? 'auto' : 'no-hide-descendants'}>
+              <CardSentence key={`${textLayoutKey}:${card.answer}`} text={card.answer} />
+            </View>
+          </View>
         </Pressable>}
         <View style={{ minHeight: cardControlSize, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8 }}>
           {onPrevious && <Pressable accessibilityRole="button" accessibilityLabel={t('이전 문장 다시 연습')}
@@ -312,7 +336,7 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
     </View>
     {isReview && speechGraded && !busy && !evaluation?.saved && !!message && <Button title={t('결과 다시 저장')}
       disabled={voiceBusy} onPress={() => void evaluate(speechReview.result === 'success', speechReview)} />}
-    <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 20 }}>
+    <View ref={guide?.practice} collapsable={guide ? false : undefined} style={controlStyles.row}>
       {!speechGraded && <ReviewActionButton result="failure" progress={failureProgress} flipping={flipping}
         disabled={actionsDisabled || evaluation?.success === true} onPress={() => void evaluate(false)} />}
       {microphone}

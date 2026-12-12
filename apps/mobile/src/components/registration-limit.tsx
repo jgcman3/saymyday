@@ -27,7 +27,7 @@ export function RegistrationLimitPanel({ streakDays, quota, remaining, dailyRema
 
   const allowances = [
     { label: t('가입 시 제공'), detail: t('가입할 때 30문장'), remaining: quota.signup_remaining ?? 0 },
-    { label: t('친구 초대 제공'), detail: t('수락한 친구 1명당 10문장'), remaining: quota.invite_remaining ?? 0 },
+    { label: t('신규 친구 초대 제공'), detail: t('초대로 신규 가입한 친구 1명당 10문장'), remaining: quota.invite_remaining ?? 0 },
     { label: t('하루 제공'), detail: t('현재 연속 {days}일 · 하루 {count}문장', { days: streakDays, count: quota.daily_limit }), remaining: dailyRemaining ?? 0 },
   ];
   return <Panel style={limit.quotaPanel}>

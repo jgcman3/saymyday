@@ -49,6 +49,7 @@ export function SentenceCreation({ starter }: { starter?: Starter }) {
   }
   if (!ready) return <LaunchScreen />;
   if (!profile) return <Redirect href="/" />;
+  const canFinishStarter = Boolean(starter && starter.step > 0 && cards.length > 0);
   const sourceLanguage = t(languageNames[profile.source_language]);
   const targetLanguage = t(languageNames[profile.target_language]);
   const { current: streakDays } = streakProgress(daily.map(day => day.day), today);
@@ -105,7 +106,7 @@ export function SentenceCreation({ starter }: { starter?: Starter }) {
     finally { submitting.current = false; setBusy(false); }
   }
   async function finishStarter() {
-    if (!starter || submitting.current) return;
+    if (!starter || !canFinishStarter || submitting.current) return;
     submitting.current = true; setBusy(true); setMessage('');
     try {
       const result = await supabase.rpc('advance_starter', { p_step: starter.step, p_finish: true });
@@ -116,7 +117,7 @@ export function SentenceCreation({ starter }: { starter?: Starter }) {
   }
   const form = <>
       {!preview && !quotaExhausted && <View style={{ gap: 12 }}>
-        <HoldToRecord minimal mode="toggle" consumeAutoStart={consumeAutoStart} suspended={showManualInput}
+        <HoldToRecord mode="toggle" consumeAutoStart={consumeAutoStart} suspended={showManualInput}
           disabled={busy || quotaLoading} onText={text => void translate(text)} onError={showError} />
         <View style={{ gap: 8 }}>
           <Pressable
@@ -196,7 +197,7 @@ export function SentenceCreation({ starter }: { starter?: Starter }) {
   </>;
 
   if (starter) return <OnboardingFrame progress={{ label: t('오늘 쓴 말 등록'), step: starter.step + 1, total: starter.total }} footer={
-    <Button title={t(starter.step + 1 === starter.total ? '등록 마치기' : '나중에 등록하기')} secondary disabled={busy}
+    canFinishStarter && <Button title={t(starter.step + 1 === starter.total ? '등록 마치기' : '나중에 등록하기')} secondary disabled={busy}
       onPress={() => void finishStarter()} />
   }>
     <View style={{ gap: 6 }}>

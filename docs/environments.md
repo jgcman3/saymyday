@@ -15,6 +15,8 @@
 
 개발 프로젝트의 projectRef는 `config/environments.json`에 등록했다. 운영 프로젝트를 생성할 때 별도의 projectRef를 등록하고, 각 Project URL을 해당 EAS 환경에 설정한다. 빌드 시 registry와 URL이 다르거나 두 환경의 projectRef가 같으면 거부한다. 개발 앱과 운영 앱은 다른 bundle ID/package/scheme으로 같은 기기에 설치한다. 운영 서버는 fixture AI를 거부한다.
 
+마이의 **앱 공유하기**에는 해당 EAS 환경의 `EXPO_PUBLIC_IOS_INSTALL_URL` 또는 `EXPO_PUBLIC_ANDROID_INSTALL_URL`을 사용한다. iOS 베타에는 TestFlight 공개 초대 주소, 정식 버전에는 App Store 주소를 설정한다. Android에는 Google Play 앱 주소를 설정한다. 해당 주소가 있는 기기에서 공유 메뉴가 표시된다.
+
 ## 로컬 Google 로그인
 
 1. Google Auth Platform의 **Clients**에서 웹 애플리케이션 유형의 로컬 개발용 OAuth 클라이언트를 만든다. **Authorized redirect URIs**에 `http://127.0.0.1:56321/auth/v1/callback`을 추가한다. 프로젝트가 테스트 모드라면 로그인에 사용할 Google 계정을 **Audience → Test users**에 추가한다. [Google OAuth 설정](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)

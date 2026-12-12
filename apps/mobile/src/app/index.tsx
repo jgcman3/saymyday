@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -13,7 +13,6 @@ import { useAppLanguage } from '../lib/app-language';
 import { useApp } from '../lib/state';
 import { configured, isExpoGo, supabase } from '../lib/supabase';
 import { completeOAuth } from '../lib/oauth';
-import { pendingFriendInvite } from '../lib/friend-invite';
 WebBrowser.maybeCompleteAuthSession();
 let guideDismissedThisLaunch = false;
 export default function Entry() {
@@ -22,21 +21,15 @@ export default function Entry() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [guideDismissed, setGuideDismissed] = useState(guideDismissedThisLaunch);
-  const [invite, setInvite] = useState<string | null>();
   const extra = Constants.expoConfig?.extra;
   const localAccount = extra?.environment === 'local' ? extra.localTestAccount : undefined;
-  useEffect(() => {
-    let active = true;
-    void pendingFriendInvite().then(code => { if (active) setInvite(code); });
-    return () => { active = false; };
-  }, []);
-  if (!ready || invite === undefined) return <LaunchScreen />;
+  if (!ready) return <LaunchScreen />;
   if (profile?.account_deletion_requested_at) return <Redirect href="/delete-account" />;
   if (profile?.starter_step != null) return <Redirect href="/first-sentences" />;
   if (profile?.onboarding_welcome_pending) return <Redirect href="/signup-complete" />;
-  if (profile) return <Redirect href={invite ? { pathname: '/friend-invite', params: { invite } } : '/(tabs)/home'} />;
+  if (profile) return <Redirect href="/(tabs)/home" />;
   if (session) return <Signup key={session.user.id} userId={session.user.id} refresh={refresh} />;
-  if (!guideDismissed) return <LearningGuide actionLabel={t('시작하기')} exitLabel={t('건너뛰기')} onAction={() => {
+  if (!guideDismissed) return <LearningGuide actionLabel={t('시작하기')} onAction={() => {
     guideDismissedThisLaunch = true;
     setGuideDismissed(true);
   }} />;

@@ -5,7 +5,7 @@ import { Icon } from './icon';
 import { BrandMark } from './launch-screen';
 import { useAppLanguage } from '../lib/app-language';
 import { useApp } from '../lib/state';
-import { Label, styles, usePalette } from './ui';
+import { Button, Label, styles, usePalette } from './ui';
 
 const pageInset = 12;
 const pages = [
@@ -33,7 +33,7 @@ const pages = [
 ] as const;
 const exampleSentence = { ko: '커피 한 잔 주세요.', en: 'Could I have a coffee, please?', ja: 'コーヒーを一杯ください。', ar: 'أريد كوبًا من القهوة، من فضلك.' };
 
-export function LearningGuide({ actionLabel, exitLabel, onAction }: { actionLabel: string; exitLabel: string; onAction(): void }) {
+export function LearningGuide({ actionLabel, closeLabel, onAction }: { actionLabel: string; closeLabel?: string; onAction(): void }) {
   const c = usePalette();
   const { language, t } = useAppLanguage();
   const { profile } = useApp();
@@ -46,6 +46,7 @@ export function LearningGuide({ actionLabel, exitLabel, onAction }: { actionLabe
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const lastPage = index === pages.length - 1;
+  const footerLabel = lastPage ? actionLabel : closeLabel;
   const imageWidth = width - pageInset * 2;
 
   function goToPage(page: number) {
@@ -73,18 +74,9 @@ export function LearningGuide({ actionLabel, exitLabel, onAction }: { actionLabe
   return <View style={{ flex: 1, backgroundColor: c.background }}>
     <View style={{ flex: 1, width: '100%', maxWidth: 528, alignSelf: 'center', paddingHorizontal: 24,
       paddingTop: Math.max(16, insets.top + 8), paddingBottom: Math.max(24, insets.bottom + 8), gap: 12 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <BrandMark size={36} />
-          <Label style={{ fontSize: 16, fontWeight: '700' }}>SayMyDay</Label>
-        </View>
-        <Pressable accessibilityRole="button" onPress={onAction}
-          style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: lastPage ? 14 : 0, justifyContent: 'center',
-            borderRadius: 14, backgroundColor: lastPage ? c.ink : 'transparent', opacity: pressed ? 0.65 : 1 })}>
-          <Label style={{ fontSize: 14, color: lastPage ? c.background : c.muted, fontWeight: lastPage ? '600' : '400' }}>
-            {lastPage ? actionLabel : exitLabel}
-          </Label>
-        </Pressable>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}>
+        <BrandMark size={36} />
+        <Label style={{ fontSize: 16, fontWeight: '700' }}>SayMyDay</Label>
       </View>
 
       <ScrollView ref={pager} accessibilityLabel={t('가이드 페이지')} horizontal pagingEnabled style={{ marginHorizontal: -pageInset }}
@@ -101,7 +93,7 @@ export function LearningGuide({ actionLabel, exitLabel, onAction }: { actionLabe
           const active = position === index;
           return <View key={page.title} style={{ width }} aria-hidden={!active} accessibilityElementsHidden={!active}
             importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
-            <ScrollView nestedScrollEnabled contentContainerStyle={{ flexGrow: 1, justifyContent: 'center',
+            <ScrollView nestedScrollEnabled contentContainerStyle={{ flexGrow: 1,
               paddingHorizontal: pageInset, paddingVertical: 8, gap: 18 }}>
               <View onPointerDown={startMouseDrag} onPointerUp={endMouseDrag} onPointerLeave={cancelMouseDrag} onPointerCancel={cancelMouseDrag}>
                 <Image accessible={false} source={page.image} style={{ width: imageWidth, height: imageWidth * 0.75, borderRadius: 24 }} resizeMode="cover" />
@@ -139,6 +131,9 @@ export function LearningGuide({ actionLabel, exitLabel, onAction }: { actionLabe
               opacity: selected ? 1 : 0.4 }} />
           </Pressable>;
         })}
+      </View>
+      <View style={{ minHeight: 52 }}>
+        {footerLabel && <Button title={footerLabel} secondary={!lastPage} onPress={onAction} />}
       </View>
     </View>
   </View>;

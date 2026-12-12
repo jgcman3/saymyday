@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Constants from 'expo-constants';
 import { sourceLanguages, targetLanguages, type SignupSource, type SourceLanguage, type TargetLanguage } from '../../../../packages/contracts';
 import { useAppLanguage } from '../lib/app-language';
+import { friendInviteCode, inviteCodeError } from '../lib/friend-invite';
 import { supabase } from '../lib/supabase';
 import { practiceRemindersSupported, requestPracticeReminders } from '../lib/practice-reminder';
 import { languageNames } from '../lib/language-names';
@@ -27,7 +28,7 @@ const outcomes = [
   { icon: 'flame', color: '#C3D1AF', title: '매일 한 문장 말하는 습관', detail: '하루를 마무리하며 오늘 쓴 말 한 문장을 떠올려요.' },
   { icon: 'sparkles', color: '#D9C8EA', title: '외국어로 말하는 자신감', detail: '필요한 순간에 먼저 한마디 건넬 수 있어요.' },
 ] as const;
-const steps = ['nickname', 'source', 'target', 'discovery', 'goal', 'reminder', 'widget'] as const;
+const steps = ['nickname', 'source', 'target', 'discovery', 'goal', 'reminder', 'widget', 'invite'] as const;
 type Step = typeof steps[number];
 
 function Option({ title, selected, onPress, radio = false }: { title: string; selected?: boolean; onPress(): void; radio?: boolean }) {
@@ -48,24 +49,35 @@ export function Signup({ userId, refresh }: { userId: string; refresh(): Promise
   const [source, setSource] = useState<SourceLanguage>(language);
   const [target, setTarget] = useState<TargetLanguage>();
   const [discovery, setDiscovery] = useState<SignupSource | null>(null);
+  const [inviteInput, setInviteInput] = useState('');
   const [step, setStep] = useState<Step>('nickname');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const index = steps.indexOf(step);
   const back = <Button title={t('돌아가기')} secondary disabled={busy} onPress={() => go(steps[index - 1])} />;
   const displayName = nickname.trim();
+  const hasInviteInput = Boolean(inviteInput.trim());
+  const inputStyle = { minHeight: 54, paddingHorizontal: 16, borderWidth: 1, borderRadius: 14, fontSize: 17,
+    color: c.ink, borderColor: c.border, backgroundColor: c.card };
 
   function go(next: Step) { setMessage(''); setStep(next); }
-  async function finish() {
+  async function finish(rawInvite: string) {
     if (busy || !displayName || !target) return;
+    const inviteCode = friendInviteCode(rawInvite);
+    if (rawInvite.trim() && !inviteCode) {
+      setMessage(t('받은 초대 코드를 확인해 주세요.'));
+      return;
+    }
     setBusy(true); setMessage('');
     try {
       const result = await supabase.rpc('onboard', { p_name: displayName, p_source: source, p_target: target,
-        p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, p_signup_source: discovery });
+        p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, p_signup_source: discovery, p_invite_code: inviteCode });
       if (result.error?.message === 'invalid_friend_name') {
         go('nickname'); setMessage(t('닉네임을 1~24자로 입력해 주세요.'));
         return;
       }
+      const inviteError = inviteCodeError(result.error?.message);
+      if (inviteError) { setMessage(t(inviteError)); return; }
       if (result.error) throw result.error;
       await refresh();
     } catch { setMessage(t('설정을 저장하지 못했어요. 다시 시도해 주세요.')); }
@@ -89,8 +101,7 @@ export function Signup({ userId, refresh }: { userId: string; refresh(): Promise
         <TextInput accessibilityLabel={t('닉네임')} value={nickname} onChangeText={setNickname} maxLength={24}
           placeholder={t('닉네임')} placeholderTextColor={c.muted} returnKeyType="done"
           onSubmitEditing={() => { if (displayName) go('source'); }}
-          style={{ minHeight: 54, paddingHorizontal: 16, borderWidth: 1, borderRadius: 14, fontSize: 17,
-            color: c.ink, borderColor: c.border, backgroundColor: c.card }} />
+          style={inputStyle} />
       </>;
       footer = <Button title={t('계속하기')} disabled={!displayName} onPress={() => go('source')} />;
       break;
@@ -168,7 +179,25 @@ export function Signup({ userId, refresh }: { userId: string; refresh(): Promise
       break;
     case 'widget':
       content = <WidgetGuide appName={Constants.expoConfig?.name ?? 'SayMyDay'} available={studyWidgetAvailable} />;
-      footer = <><Button title={t(busy ? '준비 중…' : '첫 문장 등록하기')} disabled={busy} onPress={() => void finish()} />{back}</>;
+      footer = <><Button title={t('계속하기')} onPress={() => go('invite')} />{back}</>;
+      break;
+    case 'invite':
+      content = <>
+        <OnboardingTitle>{t('초대 코드가 있나요?')}</OnboardingTitle>
+        <Label style={styles.subtitle}>{t('코드를 입력하면 가입을 마친 뒤 친구로 연결돼요.')}</Label>
+        <TextInput accessibilityLabel={t('초대 코드')} value={inviteInput} editable={!busy}
+          onChangeText={value => { setInviteInput(value); setMessage(''); }}
+          autoCapitalize="none" autoCorrect={false} maxLength={80}
+          placeholder={t('초대 코드')} placeholderTextColor={c.muted} returnKeyType="done"
+          onSubmitEditing={() => void finish(inviteInput)} style={inputStyle} />
+      </>;
+      footer = <>
+        <Button title={t(busy ? '준비 중…' : hasInviteInput ? '첫 문장 등록하기' : '건너뛰기')}
+          disabled={busy} onPress={() => void finish(inviteInput)} />
+        {hasInviteInput && <Button title={t('건너뛰기')} secondary disabled={busy}
+          onPress={() => { setInviteInput(''); void finish(''); }} />}
+        {back}
+      </>;
       break;
   }
   return <OnboardingFrame progress={{ step: index + 1, total: steps.length, label: t('가입 설정') }} footer={footer}>

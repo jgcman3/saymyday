@@ -4,7 +4,7 @@ import { useAppLanguage } from '../lib/app-language';
 
 export default function Guide() {
   const { t } = useAppLanguage();
-  return <LearningGuide actionLabel={t('돌아가기')} exitLabel={t('닫기')} onAction={() => {
+  return <LearningGuide actionLabel={t('돌아가기')} closeLabel={t('닫기')} onAction={() => {
     if (router.canGoBack()) router.back();
     else router.replace('/');
   }} />;

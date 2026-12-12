@@ -1,9 +1,13 @@
-import { Pressable, ScrollView, StyleSheet, Text, useColorScheme, View, type TextProps, type ViewStyle } from 'react-native';
-import { createContext, useContext, type PropsWithChildren, type ReactNode } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View, type TextProps, type ViewStyle } from 'react-native';
+import { createContext, useContext, type ComponentPropsWithRef, type PropsWithChildren, type ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppLanguage } from '../lib/app-language';
 import { Icon, type IconName } from './icon';
 export const ScreenBottomInset = createContext(0);
+export const sentenceTypography = {
+  fontFamily: Platform.select({ ios: 'Avenir Next', android: 'sans-serif', web: '"Avenir Next", system-ui, sans-serif' }),
+  fontWeight: '500',
+} as const;
 export function usePalette() {
   const dark = useColorScheme() === 'dark';
   return { background: dark ? '#171716' : '#F8F7F4', card: dark ? '#252523' : '#FFFFFF', ink: dark ? '#F8F7F4' : '#20201E', muted: dark ? '#AAA9A2' : '#74736E', border: dark ? '#393935' : '#E9E9E3', accent: '#F2AD8D' };
@@ -17,16 +21,17 @@ export function FloatingBack({ onPress, disabled = false }: { onPress(): void; d
     <Icon name="logout" size={24} color={c.background} />
   </Pressable>;
 }
-export function Screen({ children, footer, onBack, backDisabled, scrollEnabled, bounces }: PropsWithChildren<{
+export function Screen({ children, footer, onBack, backDisabled, scrollEnabled, bounces, scroll }: PropsWithChildren<{
   footer?: ReactNode;
   onBack?(): void;
   backDisabled?: boolean;
   scrollEnabled?: boolean;
   bounces?: boolean;
+  scroll?: Pick<ComponentPropsWithRef<typeof ScrollView>, 'ref' | 'onContentSizeChange' | 'removeClippedSubviews'>;
 }>) {
   const c = usePalette(); const bottomInset = useContext(ScreenBottomInset); const insets = useSafeAreaInsets();
   return <View style={{ flex: 1, backgroundColor: c.background }}>
-    <ScrollView style={{ flex: 1 }} scrollEnabled={scrollEnabled} bounces={bounces}
+    <ScrollView {...scroll} style={{ flex: 1 }} scrollEnabled={scrollEnabled} bounces={bounces}
       contentContainerStyle={[styles.screen, { paddingTop: Math.max(28, insets.top + 12), paddingBottom: Math.max(36, bottomInset, onBack ? insets.bottom + 96 : 0) }, footer ? { gap: 0 } : undefined]}
       keyboardShouldPersistTaps="handled">
       {footer ? <><View style={{ gap: styles.screen.gap }}>{children}</View>{footer}</> : children}

@@ -68,7 +68,7 @@ function FriendList({ today }: { today: string }) {
       <Button title={t('다시 시도')} secondary onPress={load} />
     </Panel>}
     {!failed && !friends && <Label accessibilityLiveRegion="polite" style={styles.subtitle}>{t('친구 목록을 불러오는 중…')}</Label>}
-    {friends?.length === 0 && <Label style={styles.subtitle}>{t('함께 연습하고 싶은 친구에게 초대 링크를 보내 보세요.')}</Label>}
+    {friends?.length === 0 && <Label style={styles.subtitle}>{t('함께 연습하고 싶은 친구에게 초대 코드를 보내 보세요.')}</Label>}
     {!!friends?.length && <Panel style={friendStyles.list}>
       {friends.map((friend, index) => <FriendRow key={friend.friend_id} friend={friend} divider={index > 0}
         onReactionComplete={finishReaction} />)}

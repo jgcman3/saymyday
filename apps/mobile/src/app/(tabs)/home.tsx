@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, Pressable } from 'react-native';
+import { AppState, Pressable, View } from 'react-native';
 import type { ActiveFriend, TodayLearningProgress } from '../../../../../packages/contracts';
 import { GoalLevelPin } from '../../components/achievement-ornaments';
 import { DailyLearning } from '../../components/daily-learning';
+import { useHomeGuideAnchors } from '../../components/first-home-guide';
 import { HomeFriendCheerSpace, useHomeFriendCheer } from '../../components/home-friend-cheer';
 import { Icon } from '../../components/icon';
 import { StudySummary } from '../../components/study-summary';
@@ -21,8 +22,7 @@ import { goalProgress, streakProgress, streakTitleProgress } from '../../../../.
 export default function Home() {
   const { profile, today } = useApp();
   if (!profile) return <Redirect href="/" />;
-  return <HomeDay key={`${profile.id}:${profile.target_language}:${profile.timezone}`}
-    today={today} />;
+  return <HomeDay key={`${profile.id}:${profile.target_language}:${profile.timezone}`} today={today} />;
 }
 
 type Learning = TodayLearningProgress | 'unavailable' | undefined;
@@ -106,6 +106,7 @@ function HomeReview({ today, includePracticed, learning, refreshLearning, friend
   learningExpanded: boolean; footer: ReactNode; onToggleLearning(): void;
 }) {
   const { cardById, catalog, getPracticeQueue, daily, peak, error } = useApp();
+  const guide = useHomeGuideAnchors();
   const { language, t } = useAppLanguage();
   const { resumeReview } = useLocalSearchParams<{ resumeReview?: string }>();
   const c = usePalette();
@@ -131,8 +132,9 @@ function HomeReview({ today, includePracticed, learning, refreshLearning, friend
   const earnedLevel = levels[currentLevel - 1];
   const levelTitle = translateMilestone(language, earnedLevel.title);
   const header = <>
-    <StudySummary streak={streak.current} practicedToday={streak.practicedToday} streakTitle={currentTitle} onStreakPress={() => router.push('/streak-map')} trailing={
-      <Pressable accessibilityRole="button"
+    <StudySummary streak={streak.current} practicedToday={streak.practicedToday} streakTitle={currentTitle}
+      streakRef={guide?.streak} onStreakPress={() => router.push('/streak-map')} trailing={
+      <Pressable ref={guide?.goal} accessibilityRole="button"
         accessibilityLabel={t('목표 지도, 레벨 {level} {title} 획득', { level: earnedLevel.number, title: levelTitle })}
         onPress={() => router.push('/goals')}
         style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end',
@@ -142,10 +144,12 @@ function HomeReview({ today, includePracticed, learning, refreshLearning, friend
         <Icon name="chevron" size={13} color={c.muted} />
       </Pressable>
     } />
-    <DailyLearning progress={learning} homeReviewed={homeReviewed} friends={friends}
-      expanded={learningExpanded} onToggle={onToggleLearning} onOpenFriends={() => router.push('/friends')} />
+    <View ref={guide?.learning} collapsable={guide ? false : undefined} onLayout={guide?.onLayoutChange}>
+      <DailyLearning progress={learning} homeReviewed={homeReviewed} friends={friends}
+        expanded={learningExpanded} onToggle={onToggleLearning} onOpenFriends={() => router.push('/friends')} />
+    </View>
   </>;
-  if (!cardById.size) return <Screen footer={footer}>
+  if (!cardById.size) return <Screen footer={footer} scroll={guide?.scroll}>
     {header}
     <Label style={styles.title}>{t('늘 쓰는 말부터,\n새로운 언어로.')}</Label>
     <Label style={styles.subtitle}>{t('첫 문장을 담고 연습을 시작해 보세요.')}</Label>
@@ -159,7 +163,7 @@ function HomeReview({ today, includePracticed, learning, refreshLearning, friend
     ? <ReviewComplete header={header} footer={footer} title={t('오늘의 문장을 마쳤어요.')} ordinal={ordinal} sentences={session.sentences}
       successes={session.successes} failures={session.failures} mistakes={session.mistakes} acceptedAlternatives={session.acceptedAlternatives} onPrevious={session.previousCard}
       onRestart={canReplay ? restart : undefined} onCards={() => router.navigate('/cards')} />
-    : <Screen footer={footer}>{header}<Label style={styles.subtitle}>{t('오늘 복습할 문장이 없어요.')}</Label></Screen>;
+    : <Screen footer={footer} scroll={guide?.scroll}>{header}<Label style={styles.subtitle}>{t('오늘 복습할 문장이 없어요.')}</Label></Screen>;
   return <PracticeCard key={session.cardKey} id={id} mode="review" title={t('오늘의 문장')} header={header} footer={footer} position={session.cardPosition}
     onPrevious={session.previousCard} onComplete={session.assess} />;
 }

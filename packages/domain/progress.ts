@@ -240,7 +240,7 @@ export const streakTitles = [
     },
   },
   {
-    days: 20, name: '입에 시동 걸림',
+    days: 20, name: '시동 걸린 마우스',
     celebration: {
       message: '스무 날 동안 연습을 일상의 일부로 지켜 왔어요. 다른 일들 사이에서도 배움에 시간을 내 온 꾸준함을 축하해요.',
     },
@@ -252,7 +252,7 @@ export const streakTitles = [
     },
   },
   {
-    days: 40, name: '머릿속 자막 켜짐',
+    days: 40, name: '내머리속 번역기',
     celebration: {
       message: '마흔 날 동안 스스로 정한 연습을 이어 왔어요. 특별한 일이 없는 평범한 날에도 꾸준히 해낸 연습이라 더 뜻깊어요.',
     },
@@ -264,25 +264,25 @@ export const streakTitles = [
     },
   },
   {
-    days: 100, name: '꿈에서도 대답함',
+    days: 100, name: '꿈에서도 자동응답',
     celebration: {
       message: '매일 조금씩 쌓은 연습이 마침내 백일이 됐어요. 기록의 크기만큼이나 그 시간을 묵묵히 이어 온 마음이 멋져요.',
     },
   },
   {
-    days: 200, name: '번역기 휴가 중',
+    days: 200, name: '말문이 자동문',
     celebration: {
       message: '200일 동안 한결같이 새 언어를 익혀 왔어요. 지금 익숙해진 말 하나하나에 그동안의 노력과 시간이 담겨 있어요.',
     },
   },
   {
-    days: 300, name: '농담도 수출 중',
+    days: 300, name: '티키타카 장인',
     celebration: {
       message: '300일 동안 매일 내 말로 표현할 기회를 만들었어요. 오래 배우는 동안에도 꾸준히 내 속도를 지켜 온 점을 축하해요.',
     },
   },
   {
-    days: 500, name: '수다에 국경 없음',
+    days: 500, name: '국경없는 수다꾼',
     celebration: {
       message: '500일 동안 배울 시간을 내 일상에서 소중히 지켜 왔어요. 평소의 말과 생각을 새 언어로 표현해 온 노력이 자랑스러운 기록으로 남았어요.',
     },
@@ -300,5 +300,5 @@ export type StreakTitle = (typeof streakTitles)[number];
 export function streakTitleProgress(longest: number) {
   const currentTitle = streakTitles.filter(title => title.days <= longest).at(-1);
   const nextTitle = streakTitles.find(title => title.days > longest);
-  return { currentTitle, nextTitle, displayTitle: currentTitle?.name ?? '첫 칭호에 도전 중' };
+  return { currentTitle, nextTitle, displayTitle: currentTitle?.name ?? '도전 중' };
 }

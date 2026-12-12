@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../components/icon';
+import { FirstHomeGuide } from '../../components/first-home-guide';
 import { LaunchScreen } from '../../components/launch-screen';
 import { Redirect, router, Tabs, usePathname } from 'expo-router';
 import { requestCreationRecording } from '../../lib/creation-input';
@@ -27,6 +28,7 @@ export default function TabLayout() {
   const { t } = useAppLanguage();
   const c = usePalette(); const insets = useSafeAreaInsets();
   const path = usePathname();
+  const menuRef = useRef<ComponentRef<typeof Pressable>>(null);
   const [open, setOpen] = useState(false);
   const bottom = Math.max(16, insets.bottom + 8);
   const right = Math.max(20, insets.right + 12);
@@ -36,7 +38,8 @@ export default function TabLayout() {
   if (profile.starter_step != null) return <Redirect href="/first-sentences" />;
   if (profile.onboarding_welcome_pending) return <Redirect href="/signup-complete" />;
   function toggleButton(expanded: boolean) {
-    return <Pressable accessibilityRole="button" accessibilityLabel={t(expanded ? '메뉴 닫기' : '메뉴 열기')} aria-expanded={expanded}
+    return <Pressable ref={expanded ? undefined : menuRef}
+      accessibilityRole="button" accessibilityLabel={t(expanded ? '메뉴 닫기' : '메뉴 열기')} aria-expanded={expanded}
       onPress={() => setOpen(!expanded)}
       style={({ pressed }) => [
         menuStyles.trigger,
@@ -47,12 +50,14 @@ export default function TabLayout() {
     </Pressable>;
   }
   return <ScreenBottomInset.Provider value={bottom + 72}><View style={{ flex: 1, backgroundColor: c.background }}>
-    <Tabs tabBar={() => null} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.background } }}>
-      <Tabs.Screen name="home" options={{ title: t('홈') }} />
-      <Tabs.Screen name="cards" options={{ title: t('내 문장') }} />
-      <Tabs.Screen name="me" options={{ title: t('마이') }} />
-    </Tabs>
-    <View style={{ position: 'absolute', right, bottom }}>{toggleButton(false)}</View>
+    <FirstHomeGuide key={profile.id} active={Boolean(profile.home_guide_pending) && path === '/home' && !open} menuRef={menuRef}>
+      <Tabs tabBar={() => null} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.background } }}>
+        <Tabs.Screen name="home" options={{ title: t('홈') }} />
+        <Tabs.Screen name="cards" options={{ title: t('내 문장') }} />
+        <Tabs.Screen name="me" options={{ title: t('마이') }} />
+      </Tabs>
+      <View style={{ position: 'absolute', right, bottom }}>{toggleButton(false)}</View>
+    </FirstHomeGuide>
     <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
       <View style={{ flex: 1 }} accessibilityViewIsModal onAccessibilityEscape={() => setOpen(false)}>
         <Pressable accessibilityRole="button" accessibilityLabel={t('메뉴 닫기')} onPress={() => setOpen(false)} style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.18)' }} />

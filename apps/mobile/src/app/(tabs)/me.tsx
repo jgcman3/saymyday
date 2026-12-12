@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { useState } from 'react';
@@ -11,9 +11,23 @@ import { StreakOrnament } from '../../components/achievement-ornaments';
 import { Label, Panel, Screen, usePalette } from '../../components/ui';
 import { Icon, type IconName } from '../../components/icon';
 import { streakProgress, streakTitleProgress } from '../../../../../packages/domain/progress';
-function MenuRow({ title, icon, onPress }: { title: string; icon: IconName; onPress(): void }) {
+
+const installUrl: string | undefined = Platform.select({
+  ios: Constants.expoConfig?.extra?.iosInstallUrl,
+  android: Constants.expoConfig?.extra?.androidInstallUrl,
+});
+
+function MenuRow({ title, detail, icon, onPress }: { title: string; detail?: string; icon: IconName; onPress(): void }) {
   const c = usePalette();
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, opacity: pressed ? 0.5 : 1 })}><Icon name={icon} color={c.ink} size={20} /><Label style={{ flex: 1, fontSize: 15 }}>{title}</Label><Icon name="chevron" color={c.muted} size={17} /></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail} onPress={onPress}
+    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingVertical: 8, opacity: pressed ? 0.5 : 1 })}>
+    <Icon name={icon} color={c.ink} size={20} />
+    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <Label style={{ fontSize: 15 }}>{title}</Label>
+      {!!detail && <Label style={{ fontSize: 12, lineHeight: 17, color: c.muted }}>{detail}</Label>}
+    </View>
+    <Icon name="chevron" color={c.muted} size={17} />
+  </Pressable>;
 }
 export default function Me() {
   const { profile, daily, today } = useApp(); const c = usePalette(); const [error, setError] = useState('');
@@ -21,6 +35,13 @@ export default function Me() {
   const { longest } = streakProgress(daily.map(day => day.day), today);
   const { currentTitle, displayTitle } = streakTitleProgress(longest);
   const title = translateMilestone(language, displayTitle);
+  async function shareApp(link: string) {
+    setError('');
+    try {
+      await Share.share({ message: t('SayMyDay에서 함께 연습해요.\n{link}\n\n초대 코드를 받았다면 가입할 때 입력해 주세요.', { link }) });
+    } catch { setError(t('앱 링크를 공유하지 못했어요. 다시 시도해 주세요.')); }
+  }
+
   return <Screen>
     <Panel>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -48,6 +69,11 @@ export default function Me() {
     </Panel>
     <Panel style={{ paddingVertical: 6, gap: 0 }}>
       <MenuRow title={t('친구')} icon="user" onPress={() => router.push('/friends')} />
+      {installUrl && <>
+        <View style={{ height: 1, backgroundColor: c.border }} />
+        <MenuRow title={t('앱 공유하기')} detail={t('친구에게 초대 코드도 함께 알려 주세요.')}
+          icon="arrow" onPress={() => void shareApp(installUrl)} />
+      </>}
       <View style={{ height: 1, backgroundColor: c.border }} />
       <MenuRow title={t('목표 지도')} icon="flag" onPress={() => router.push('/goals')} />
       <View style={{ height: 1, backgroundColor: c.border }} />
