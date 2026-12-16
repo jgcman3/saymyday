@@ -7,7 +7,8 @@ import Constants from 'expo-constants';
 import { Button, Label, styles } from '../components/ui';
 import { BrandMark, LaunchScreen } from '../components/launch-screen';
 import { LearningGuide } from '../components/learning-guide';
-import { OnboardingFrame } from '../components/onboarding-frame';
+import { LegalLinks } from '../components/legal-links';
+import { OnboardingFrame, OnboardingTitle } from '../components/onboarding-frame';
 import { Signup } from '../components/signup';
 import { useAppLanguage } from '../lib/app-language';
 import { useApp } from '../lib/state';
@@ -15,6 +16,7 @@ import { configured, isExpoGo, supabase } from '../lib/supabase';
 import { completeOAuth } from '../lib/oauth';
 WebBrowser.maybeCompleteAuthSession();
 let guideDismissedThisLaunch = false;
+
 export default function Entry() {
   const { session, ready, profile, refresh, error } = useApp();
   const { t } = useAppLanguage();
@@ -23,27 +25,47 @@ export default function Entry() {
   const [guideDismissed, setGuideDismissed] = useState(guideDismissedThisLaunch);
   const extra = Constants.expoConfig?.extra;
   const localAccount = extra?.environment === 'local' ? extra.localTestAccount : undefined;
+  const localSignupAccount = extra?.environment === 'local' ? extra.localSignupTestAccount : undefined;
+
   if (!ready) return <LaunchScreen />;
   if (profile?.account_deletion_requested_at) return <Redirect href="/delete-account" />;
   if (profile?.starter_step != null) return <Redirect href="/first-sentences" />;
   if (profile?.onboarding_welcome_pending) return <Redirect href="/signup-complete" />;
   if (profile) return <Redirect href="/(tabs)/home" />;
-  if (session) return <Signup key={session.user.id} userId={session.user.id} refresh={refresh} />;
+  if (session) {
+    const userId = session.user.id;
+    if (!error) return <Signup key={userId} userId={userId} refresh={refresh} />;
+    return <OnboardingFrame footer={<>
+      {!!message && <Label accessibilityRole="alert" style={entryStyles.feedback}>{message}</Label>}
+      <Button title={t('다시 시도')} disabled={busy} onPress={() => {
+        setBusy(true);
+        void refresh().catch(() => {}).finally(() => setBusy(false));
+      }} />
+      <Button secondary title={t('로그아웃')} disabled={busy} onPress={() => void supabase.auth.signOut().then(({ error }) => {
+        if (error) setMessage(t('로그아웃하지 못했어요. 다시 시도해 주세요.'));
+      })} />
+    </>}>
+      <OnboardingTitle>{t(error)}</OnboardingTitle>
+    </OnboardingFrame>;
+  }
   if (!guideDismissed) return <LearningGuide actionLabel={t('시작하기')} onAction={() => {
     guideDismissedThisLaunch = true;
     setGuideDismissed(true);
   }} />;
 
-  async function loginLocal() {
-    if (!localAccount || extra?.environment !== 'local') return;
+  async function loginLocal(account: { email: string; password: string }) {
+    if (busy) return;
     setBusy(true); setMessage('');
     try {
-      const result = await supabase.auth.signInWithPassword(localAccount);
+      const result = await supabase.auth.signInWithPassword(account);
       if (result.error) throw result.error;
-    } catch { setMessage(t('로컬 테스트 계정을 확인해 주세요.')); }
+    } catch {
+      setMessage(t('로컬 테스트 계정을 확인해 주세요.'));
+    }
     finally { setBusy(false); }
   }
   async function login(provider: 'google' | 'apple') {
+    if (busy || !configured) return;
     setBusy(true); setMessage('');
     try {
       if (extra?.environment === 'local' && provider === 'google') {
@@ -63,7 +85,9 @@ export default function Entry() {
         if (!code) throw new Error('missing_code');
         await completeOAuth(code);
       }
-    } catch { setMessage(t('로그인을 완료하지 못했어요. 다시 시도해 주세요.')); }
+    } catch {
+      setMessage(t('로그인을 완료하지 못했어요. 다시 시도해 주세요.'));
+    }
     finally { setBusy(false); }
   }
   return <OnboardingFrame footer={<>
@@ -76,7 +100,9 @@ export default function Entry() {
       <Button disabled={busy || !configured} title={t('Google로 계속하기')} onPress={() => void login('google')} />
       {Platform.OS === 'ios' && <Button secondary disabled={busy || !configured} title={t('Apple로 계속하기')} onPress={() => void login('apple')} />}
     </>}
-    {localAccount && <Button secondary disabled={busy} title={t('테스트 계정으로 시작')} onPress={() => void loginLocal()} />}
+    {localAccount && <Button secondary disabled={busy} title={t('테스트 계정으로 시작')} onPress={() => void loginLocal(localAccount)} />}
+    {localSignupAccount && <Button secondary disabled={busy} title={t('가입 테스트 시작')} onPress={() => void loginLocal(localSignupAccount)} />}
+    <LegalLinks />
   </>}>
     <View style={entryStyles.brand}>
       <BrandMark size={120} />

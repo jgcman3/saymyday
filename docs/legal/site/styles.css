@@ -1,0 +1,132 @@
+:root {
+  color-scheme: light;
+  background: #fcfaf8;
+  color: #27201d;
+  font-family: system-ui, -apple-system, sans-serif;
+  line-height: 1.7;
+}
+
+body {
+  margin: 0;
+}
+
+.site-header,
+main {
+  width: min(46rem, calc(100% - 2.5rem));
+  margin-inline: auto;
+}
+
+.site-header {
+  padding-block: 1.25rem;
+  border-block-end: 1px solid #e4dcd7;
+}
+
+.brand {
+  font-size: 1.125rem;
+  font-weight: 750;
+  color: inherit;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.15rem;
+  padding-block-start: 0.5rem;
+}
+
+nav a {
+  display: inline-block;
+  padding-block: 0.35rem;
+}
+
+a {
+  color: #7e3925;
+  text-underline-offset: 0.18em;
+}
+
+a[aria-current="page"] {
+  color: inherit;
+  font-weight: 700;
+}
+
+:focus-visible {
+  outline: 2px solid #7e3925;
+  outline-offset: 0.25rem;
+}
+
+.skip {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  padding: 0.5rem;
+  background: #fcfaf8;
+  translate: 0 -200%;
+}
+
+.skip:focus {
+  translate: 0 0;
+}
+
+main {
+  padding-block: 1.5rem 4rem;
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.35;
+}
+
+h1 {
+  margin-block-start: 0;
+  font-size: clamp(1.8rem, 5vw, 2.4rem);
+}
+
+h2 {
+  margin-block-start: 2.25rem;
+  font-size: 1.35rem;
+}
+
+h3 {
+  font-size: 1.12rem;
+}
+
+.status {
+  color: #633321;
+  font-weight: 650;
+}
+
+li + li {
+  margin-block-start: 0.65rem;
+}
+
+.table-region {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  min-width: 36rem;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+th,
+td {
+  padding: 0.8rem;
+  border: 1px solid #e4dcd7;
+  vertical-align: top;
+  text-align: start;
+}
+
+th {
+  background: #f2e8e1;
+}
+
+.action {
+  display: inline-block;
+  padding: 0.6rem 1rem;
+  border: 1px solid #7e3925;
+  border-radius: 0.4rem;
+}

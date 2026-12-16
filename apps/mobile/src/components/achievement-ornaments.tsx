@@ -1,11 +1,10 @@
 import { StyleSheet, useColorScheme, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import type { GoalLevel, StreakTitle } from '../../../../packages/domain/progress';
+import type { StreakTitle } from '../../../../packages/domain/progress';
 import { Icon, type IconName } from './icon';
 import { usePalette } from './ui';
 
 const tones = {
-  neutral: ['#806F60', '#C9B5A2'],
   rose: ['#994758', '#EC9D9D'],
   bronze: ['#995732', '#D89C71'],
   silver: ['#57697B', '#B6C4D6'],
@@ -20,7 +19,6 @@ const frames = {
   ring: { path: circle, outline: true },
   double: { path: circle, outline: true, inset: 'M29.5 18a11.5 11.5 0 1 1-23 0 11.5 11.5 0 0 1 23 0Z' },
   dotted: { path: circle, outline: true, dash: '1 2.4' },
-  hex: { path: 'M18 3 31 10.5v15L18 33 5 25.5v-15Z', outline: true },
   bevel: {
     path: 'm11 4 13-1q6-.5 7 5l2 16q1 6-5 7l-16 2q-6 .5-7-5L3 12q-1-6 8-8Z',
     outline: true,
@@ -59,22 +57,15 @@ const streakOrnaments = {
   1000: { tone: 'gold', frame: 'double', accessories: leaves },
 } satisfies Record<StreakTitle['days'], OrnamentStyle>;
 
-const levelFrames = [
-  { through: 6, tone: 'neutral', frame: 'ring' },
-  { through: 12, tone: 'bronze', frame: 'hex' },
-  { through: 18, tone: 'silver', frame: 'double' },
-  { through: 23, tone: 'gold', frame: 'bevel' },
-  { through: Infinity, tone: 'gold', frame: 'double', accessories: leaves },
-] as const satisfies readonly (OrnamentStyle & { through: number })[];
-
-function Ornament({ appearance, icon, size, onDark = false }: {
-  appearance: OrnamentStyle; icon: IconName; size: number; onDark?: boolean;
+export function StreakOrnament({ days, size = 34, onDark = false }: {
+  days: StreakTitle['days']; size?: number; onDark?: boolean;
 }) {
   const c = usePalette();
   const dark = useColorScheme() === 'dark' || onDark;
+  const appearance: OrnamentStyle = streakOrnaments[days];
   const color = tones[appearance.tone][dark ? 1 : 0];
   const surface = onDark ? '#2C2B27' : c.background;
-  const ink = icon === 'flame' ? (dark ? c.accent : '#A14830') : c.ink;
+  const ink = dark ? c.accent : '#A14830';
   const { path, outline, inset, dash }: FrameStyle = frames[appearance.frame];
   const accessorySize = Math.round(size * 0.31);
 
@@ -84,7 +75,7 @@ function Ornament({ appearance, icon, size, onDark = false }: {
         strokeLinecap="round" strokeLinejoin="round" strokeDasharray={dash} />
       {inset && <Path d={inset} fill="none" stroke={color} strokeWidth={0.85} opacity={0.8} />}
     </Svg>
-    <Icon name={icon} color={ink} size={Math.round(size * 0.48)} />
+    <Icon name="flame" color={ink} size={Math.round(size * 0.48)} />
     {appearance.accessories?.map(([name, anchor]) => {
       const [left, top] = accessoryPositions[anchor];
       return <View key={anchor} style={[ornamentStyles.accessory, {
@@ -93,15 +84,6 @@ function Ornament({ appearance, icon, size, onDark = false }: {
       }]}><Icon name={name} color={color} size={accessorySize} /></View>;
     })}
   </View>;
-}
-
-export function StreakOrnament({ days, size = 34, onDark }: { days: StreakTitle['days']; size?: number; onDark?: boolean }) {
-  return <Ornament appearance={streakOrnaments[days]} icon="flame" size={size} onDark={onDark} />;
-}
-
-export function GoalLevelPin({ level }: { level: GoalLevel }) {
-  const appearance = levelFrames.find(frame => level.number <= frame.through)!;
-  return <Ornament appearance={appearance} icon={level.badge} size={34} />;
 }
 
 const ornamentStyles = StyleSheet.create({

@@ -4,8 +4,10 @@ import { streakProgress, streakTitleProgress, streakTitles } from '../../../../p
 import { StreakOrnament } from '../components/achievement-ornaments';
 import { Icon } from '../components/icon';
 import { LaunchScreen } from '../components/launch-screen';
+import { StreakRegistrationAllowance } from '../components/registration-limit';
 import { Label, Panel, Screen, styles, usePalette } from '../components/ui';
 import { useAppLanguage } from '../lib/app-language';
+import { useRegistrationQuota } from '../lib/registration-quota';
 import { useApp } from '../lib/state';
 import { translateMilestone } from '../lib/translation';
 
@@ -13,6 +15,7 @@ export default function StreakMap() {
   const { profile, ready, daily, today } = useApp();
   const { language, t } = useAppLanguage();
   const c = usePalette();
+  const { quota, reload } = useRegistrationQuota();
   if (!ready) return <LaunchScreen />;
   if (!profile) return <Redirect href="/" />;
   const streak = streakProgress(daily.map(day => day.day), today);
@@ -28,6 +31,7 @@ export default function StreakMap() {
         <Label style={map.detail}>{t('최장 연속 {days}일', { days: streak.longest })}</Label>
       </View>
     </View>
+    <StreakRegistrationAllowance quota={quota} reload={reload} />
     <View style={map.section}>
       <Label accessibilityRole="header" style={map.heading}>{t('연속 학습 칭호')}</Label>
       <Label style={styles.subtitle}>{t('최장 연속 기록에 따라 칭호를 얻어요.')}</Label>

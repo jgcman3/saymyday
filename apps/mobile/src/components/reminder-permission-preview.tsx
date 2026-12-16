@@ -24,7 +24,7 @@ export function ReminderPermissionPreview() {
         <Label style={[preview.question, { textAlign: rtl ? 'right' : 'left' }]}>{prompt}</Label>
         <View style={[preview.actions, { flexDirection: android ? 'column' : direction }]}>
           {actions.map(allow => <View key={String(allow)} style={[preview.action, !android && preview.inlineAction,
-            { backgroundColor: allow ? c.accent : c.background, borderColor: allow ? c.accent : c.border }]}>
+            { backgroundColor: allow ? c.accent : c.control }]}>
             <Label style={[preview.actionText, { color: allow ? '#382920' : c.muted }]}>{t(allow ? '허용' : '허용 안 함')}</Label>
           </View>)}
         </View>
@@ -42,7 +42,7 @@ const preview = StyleSheet.create({
   appName: { fontWeight: '700', fontSize: 12, lineHeight: 18 },
   question: { fontWeight: '600', fontSize: 16, lineHeight: 22 },
   actions: { gap: 8 },
-  action: { paddingHorizontal: 7, paddingVertical: 7, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  action: { paddingHorizontal: 7, paddingVertical: 7, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   inlineAction: { flex: 1 },
   actionText: { fontWeight: '600', fontSize: 13, lineHeight: 18, textAlign: 'center' },
   caption: { fontSize: 12, lineHeight: 16, textAlign: 'center' },

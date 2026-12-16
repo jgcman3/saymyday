@@ -1,5 +1,5 @@
-export const sourceLanguages = ['ko', 'ja', 'en', 'ar'] as const;
-export const targetLanguages = ['ko', 'ja', 'en'] as const;
+export const sourceLanguages = ['ko', 'ja', 'en', 'ar', 'zh'] as const;
+export const targetLanguages = ['ko', 'ja', 'en', 'zh'] as const;
 export type SourceLanguage = typeof sourceLanguages[number];
 export type TargetLanguage = typeof targetLanguages[number];
 export const signupSources = ['search', 'app_store', 'social', 'friend', 'article', 'other'] as const;
@@ -28,6 +28,11 @@ export type SpeechReview =
   | { result: 'retry'; reason?: 'unclear_audio' | 'unclear_language' | 'unavailable' | 'wrong_language'; transcript?: never };
 export type StoredStudyEvent = { id: string; card_id: string; day: string; success: boolean; exposed: boolean; created_at: string; spoken?: boolean };
 export type TodayLearningProgress = { day: string; registered: number; home_reviewed: boolean };
+export type DailyExpressionOffer = {
+  day: string;
+  targetLanguage: TargetLanguage;
+  expressions: { id: number; source: string; answer: string; status: 'available' | 'saved' | 'removed' }[];
+};
 export type RegistrationQuota = {
   day: string;
   daily_limit: number;

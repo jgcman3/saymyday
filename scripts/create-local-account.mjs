@@ -6,7 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 const env = JSON.parse(execFileSync('node_modules/.bin/supabase', ['status', '-o', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
 if (env.API_URL !== 'http://127.0.0.1:56321') throw new Error('Local database required');
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
-const path = '.local/test-account.json';
+const path = process.argv.includes('--signup') ? '.local/signup-test-account.json' : '.local/test-account.json';
 const existing = existsSync(path) && !process.argv.includes('--new');
 const account = existing ? JSON.parse(readFileSync(path, 'utf8')) : { email: `local-${randomUUID()}@test.invalid`, password: randomUUID() };
 if (!existing) {
@@ -18,6 +18,6 @@ if (!existing) {
 }
 const client = createClient(env.API_URL, env.ANON_KEY, options);
 const result = await client.auth.signInWithPassword(account);
-if (result.error) throw new Error('Local test account unavailable. After a DB reset, remove .local/test-account.json and rerun.');
-await client.auth.signOut();
+if (result.error) throw new Error(`Local test account unavailable. Run this command with --new to replace ${path}.`);
+await client.auth.signOut({ scope: 'local' });
 console.log('Local test account ready. Restart Expo to show the local-only login button. Credentials were not printed.');

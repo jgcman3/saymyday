@@ -13,7 +13,7 @@ export function startBrowserRecording(stream: MediaStream, onError: () => void) 
       };
       media.onerror = () => { release(); reject(new Error('recording_failed')); };
     });
-    // Device errors can arrive before the user releases the button.
+    // Device errors can arrive before the user stops recording.
     void stopped.catch(onError);
     media.start();
     return { stop: () => { if (media.state !== 'inactive') media.stop(); return stopped; } };

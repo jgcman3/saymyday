@@ -1,31 +1,41 @@
 import { CardHistory } from '../../components/card-history';
+import { AnswerToggle } from '../../components/sentence-answer';
 import { Icon } from '../../components/icon';
-import { memo, useCallback, useContext, useDeferredValue, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { FlatList, Platform, Pressable, ScrollView, TextInput, View, type KeyDownEvent, type ListRenderItem } from 'react-native';
+import { memo, useCallback, useContext, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { FlatList, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View, type KeyDownEvent, type ListRenderItem } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BottomMenuInsetContext } from '../../lib/bottom-menu-layout';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { Card, StoredStudyEvent } from '../../../../../packages/contracts';
 import { useAppLanguage } from '../../lib/app-language';
 import { useApp } from '../../lib/state';
 import { exposeCardAnswer, supabase } from '../../lib/supabase';
 import { emptyStudyHistory } from '../../lib/study-library';
-import { Label, Panel, ScreenBottomInset, sentenceTypography, styles, usePalette } from '../../components/ui';
+import { fitSentenceFontSize, Label, Panel, sentenceTypography, styles, usePalette } from '../../components/ui';
+import { rememberedReviewDays, reviewDays } from '../../../../../packages/domain';
 import { groupNames, type ClassifiedCard } from '../../../../../packages/domain/practice';
 
 const filters = ['all', '1-day', '3-day', '7-day', '14-day', 'remembered'] as const;
+const reviewGroupDays = {
+  '3-day': reviewDays[1],
+  '7-day': reviewDays[2],
+  '14-day': reviewDays[3],
+} as const;
 type SentenceFilter = typeof filters[number];
 type SentenceItem = ClassifiedCard<Card>;
 const sentenceKey = (item: SentenceItem) => item.card.id;
-const SentenceSeparator = () => <View style={{ height: 12 }} />;
+const SentenceSeparator = () => <View style={{ height: 8 }} />;
 
 export default function Cards() {
   const { catalog, history, today, refresh } = useApp(); const c = usePalette();
   const { t } = useAppLanguage();
   const insets = useSafeAreaInsets();
-  const bottomInset = useContext(ScreenBottomInset);
+  const menuInset = useContext(BottomMenuInsetContext);
+  const { width, fontScale } = useWindowDimensions();
+  const textLayoutKey = `${width}:${fontScale}`;
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
-  const [flipped, setFlipped] = useState<{ day: string; ids: ReadonlySet<string> }>();
+  const [shownAnswers, setShownAnswers] = useState<{ day: string; ids: ReadonlySet<string> }>();
   const [movingCard, setMovingCard] = useState<string | null>(null);
   const [moveMessage, setMoveMessage] = useState('');
   const tabRefs = useRef(new Map<SentenceFilter, ComponentRef<typeof Pressable>>());
@@ -37,6 +47,10 @@ export default function Cards() {
   const filtered = useMemo(() => normalizedQuery
     ? selected.filter(({ card }) => `${card.source}\n${card.answer}`.toLocaleLowerCase().includes(normalizedQuery))
     : selected, [normalizedQuery, selected]);
+  const groupDescription = group === 'all' ? t('모든 복습 단계')
+    : group === '1-day' ? t('매일 홈에 나와요')
+    : group === 'remembered' ? t('{days}일마다 복습해요', { days: rememberedReviewDays })
+    : t('{days}일 간격으로 복습해요', { days: reviewGroupDays[group] });
 
   function selectGroup(value: SentenceFilter) {
     setQuery('');
@@ -56,20 +70,20 @@ export default function Cards() {
     finally { setMovingCard(null); }
   }, [movingCard, refresh, t]);
 
-  const flipCard = useCallback((cardId: string, back: boolean) => {
-    setFlipped(previous => {
+  const setAnswerVisible = useCallback((cardId: string, visible: boolean) => {
+    setShownAnswers(previous => {
       const ids = new Set(previous?.day === today ? previous.ids : undefined);
-      if (back) ids.add(cardId);
+      if (visible) ids.add(cardId);
       else ids.delete(cardId);
       return { day: today, ids };
     });
   }, [today]);
 
   const renderItem = useCallback<ListRenderItem<SentenceItem>>(({ item: { card, group } }) => (
-    <SentenceListCard card={card} history={history.get(card.id) ?? emptyStudyHistory}
-      back={flipped?.day === today && flipped.ids.has(card.id)} onFlip={flipCard}
+    <SentenceListCard card={card} history={history.get(card.id) ?? emptyStudyHistory} textLayoutKey={textLayoutKey}
+      answerVisible={shownAnswers?.day === today && shownAnswers.ids.has(card.id)} onAnswerVisibilityChange={setAnswerVisible}
       movingCard={group === 'remembered' ? movingCard : null} onMoveToDaily={group === 'remembered' ? moveToDaily : undefined} />
-  ), [flipped, flipCard, history, moveToDaily, movingCard, today]);
+  ), [history, moveToDaily, movingCard, setAnswerVisible, shownAnswers, textLayoutKey, today]);
 
   function handleTabKey(event: KeyDownEvent, index: number) {
     const { key } = event.nativeEvent;
@@ -83,9 +97,11 @@ export default function Cards() {
 
   return <View style={{ flex: 1, backgroundColor: c.background }}>
     <View style={[styles.screen, { flexGrow: 0, gap: 12, paddingTop: Math.max(28, insets.top + 12), paddingBottom: 12 }]}>
-      <TextInput accessibilityLabel={t('문장 검색')} placeholder={t('내 문장 검색')} placeholderTextColor={c.muted} value={query} onChangeText={setQuery} style={{ paddingHorizontal: 16, minHeight: 48, borderRadius: 14, fontSize: 15, color: c.ink, backgroundColor: c.card, borderWidth: 1, borderColor: c.border }} />
+      <TextInput accessibilityLabel={t('문장 검색')} placeholder={t('내 문장 검색')} placeholderTextColor={c.muted}
+        value={query} onChangeText={setQuery}
+        style={{ paddingHorizontal: 16, minHeight: 48, borderRadius: 14, fontSize: 15, color: c.ink, backgroundColor: c.control }} />
       <ScrollView accessibilityRole="tablist" accessibilityLabel={t('복습 그룹')} horizontal showsHorizontalScrollIndicator={false}
-        style={{ borderBottomWidth: 1, borderBottomColor: c.border }} contentContainerStyle={{ flexGrow: 1 }}>
+        contentContainerStyle={{ flexGrow: 1, gap: 4 }}>
         {filters.map((value, index) => {
           const active = group === value;
           const count = catalog.groups[value].length;
@@ -94,8 +110,8 @@ export default function Cards() {
             ref={node => { if (node) tabRefs.current.set(value, node); else tabRefs.current.delete(value); }}
             onPress={() => selectGroup(value)} onKeyDown={event => handleTabKey(event, index)}
             style={({ pressed }) => ({ flexGrow: 1, flexShrink: 0, minWidth: 44, minHeight: 52, paddingHorizontal: 6,
-              alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2,
-              borderBottomColor: active ? c.ink : 'transparent', opacity: pressed ? 0.65 : 1 })}>
+              alignItems: 'center', justifyContent: 'center', borderRadius: 14,
+              backgroundColor: active ? c.selected : 'transparent', opacity: pressed ? 0.65 : 1 })}>
             <Label style={{ fontSize: 13, lineHeight: 19, fontWeight: active ? '700' : '500', color: active ? c.ink : c.muted }}>{t(value === '1-day' ? '매일' : groupNames[value])}</Label>
             <Label style={{ color: c.muted, fontSize: 11, lineHeight: 15, fontVariant: ['tabular-nums'] }}>{count}</Label>
           </Pressable>;
@@ -105,12 +121,17 @@ export default function Cards() {
     </View>
     <FlatList key={group} data={filtered} renderItem={renderItem} keyExtractor={sentenceKey} ItemSeparatorComponent={SentenceSeparator}
       role="tabpanel" aria-labelledby={`sentence-tab-${group}`} style={{ flex: 1 }}
-      contentContainerStyle={[styles.screen, { gap: 0, paddingTop: 0, paddingBottom: Math.max(36, bottomInset) }]}
+      contentContainerStyle={[styles.screen, { gap: 0, paddingTop: 0, paddingBottom: 16 + menuInset }]}
       keyboardShouldPersistTaps="handled" initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
       ListHeaderComponent={
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 }}>
-        <Label style={{ fontSize: 12, color: c.muted }}>{normalizedQuery ? t('검색 결과 {count}문장', { count: filtered.length }) : `${t(groupNames[group])} ${t('{count}문장', { count: selected.length })}`}</Label>
-        {!!selected.length && <Pressable accessibilityRole="button" accessibilityLabel={`${t(groupNames[group])}, ${t('연습하기')}`} onPress={() => router.push({ pathname: '/practice', params: { group } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingLeft: 12 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, minHeight: 44 }}>
+        <Label numberOfLines={1} style={{ maxWidth: '100%', fontSize: 12, color: c.muted }}>
+          <Label style={{ fontSize: 12, fontWeight: '600' }}>
+            {normalizedQuery ? t('검색 결과 {count}문장', { count: filtered.length }) : `${t(groupNames[group])} ${t('{count}문장', { count: selected.length })}`}
+          </Label>
+          {` · ${groupDescription}`}
+        </Label>
+        {!!selected.length && <Pressable accessibilityRole="button" accessibilityLabel={`${t(groupNames[group])}, ${t('연습하기')}`} onPress={() => router.push({ pathname: '/practice', params: { group } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginStart: 'auto', paddingHorizontal: 4 }}>
           <Label style={{ fontSize: 13, fontWeight: '600' }}>{t('연습하기')}</Label><Icon name="arrow" size={16} color={c.ink} />
         </Pressable>}
       </View>
@@ -119,36 +140,34 @@ export default function Cards() {
   </View>;
 }
 
-const SentenceListCard = memo(function SentenceListCard({ card, history, back, movingCard, onFlip, onMoveToDaily }: {
-  card: Card; history: readonly StoredStudyEvent[]; back: boolean; movingCard: string | null;
-  onFlip(id: string, back: boolean): void; onMoveToDaily?(id: string): Promise<void>;
+const SentenceListCard = memo(function SentenceListCard({ card, history, textLayoutKey, answerVisible, movingCard, onAnswerVisibilityChange, onMoveToDaily }: {
+  card: Card; history: readonly StoredStudyEvent[]; textLayoutKey: string; answerVisible: boolean; movingCard: string | null;
+  onAnswerVisibilityChange(id: string, visible: boolean): void; onMoveToDaily?(id: string): Promise<void>;
 }) {
   const c = usePalette();
   const { t } = useAppLanguage();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const pending = useRef(false);
-  const text = back ? card.answer : card.source;
-
-  async function flip() {
+  async function toggleAnswer() {
     if (pending.current) return;
-    if (back) { onFlip(card.id, false); return; }
+    if (answerVisible) { onAnswerVisibilityChange(card.id, false); return; }
     pending.current = true;
     setBusy(true); setMessage('');
     try {
       await exposeCardAnswer(card.id);
-      onFlip(card.id, true);
+      onAnswerVisibilityChange(card.id, true);
     } catch { setMessage(t('연결을 확인하고 다시 눌러 주세요.')); }
     finally { pending.current = false; setBusy(false); }
   }
 
-  return <Panel style={{ padding: 18, borderRadius: 18, gap: 10 }}>
+  const sentence = answerVisible ? card.answer : card.source;
+  return <Panel style={{ paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, gap: 4,
+    backgroundColor: answerVisible ? c.selected : c.card }}>
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${text}, ${t(back ? '원문 보기' : '정답 보기')}`}
-        accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => void flip()}
-        style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' }}>
-        <Label style={[sentenceTypography, { fontSize: 18, lineHeight: 27 }]}>{text}</Label>
-      </Pressable>
+      <View style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' }}>
+        <ListSentence key={`${textLayoutKey}:${sentence}`} text={sentence} language={answerVisible ? card.target_language : undefined} />
+      </View>
       <Pressable accessibilityRole="button" accessibilityLabel={`${card.source}, ${t('문장 삭제')}`}
         onPress={() => router.push({ pathname: '/delete-cards', params: { id: card.id } })}
         style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
@@ -163,6 +182,31 @@ const SentenceListCard = memo(function SentenceListCard({ card, history, back, m
       <Icon name="retry" size={16} color={c.ink} />
       <Label style={{ fontSize: 13, fontWeight: '600' }}>{t(movingCard === card.id ? '이동 중…' : '매일로 이동')}</Label>
     </Pressable>}
-    <CardHistory events={history} />
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+      <View style={{ flex: 1, minWidth: 0, alignSelf: 'stretch', justifyContent: 'center' }}>
+        <CardHistory events={history} />
+      </View>
+      <View style={{ maxWidth: '60%' }}>
+        <AnswerToggle compact expanded={answerVisible} expandedLabel={t('원문 보기')} disabled={busy} pending={busy} onPress={() => void toggleAnswer()} />
+      </View>
+    </View>
   </Panel>;
 });
+
+function ListSentence({ text, language }: { text: string; language?: string }) {
+  const [fontSize, setFontSize] = useState(15);
+  const content = useRef<ComponentRef<typeof View>>(null);
+  const fit = useCallback((height: number) => setFontSize(fitSentenceFontSize(fontSize, 12, height, 63)), [fontSize]);
+
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web') return;
+    let current = true;
+    content.current?.measure((_x, _y, _width, height) => { if (current) fit(height); });
+    return () => { current = false; };
+  }, [fit]);
+
+  return <View ref={content} collapsable={false} onLayout={({ nativeEvent: { layout: { height } } }) => fit(height)}>
+    <Label accessibilityLanguage={language} accessibilityLiveRegion="polite"
+      style={[sentenceTypography, { fontSize, lineHeight: Math.round(fontSize * 1.4) }]}>{text}</Label>
+  </View>;
+}

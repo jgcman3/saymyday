@@ -20,7 +20,8 @@ try {
     assert.ifError(created.error); users.push(created.data.user.id);
     const client = createClient(env.API_URL, env.ANON_KEY, options);
     assert.ifError((await client.auth.signInWithPassword({ email, password })).error);
-    assert.ifError((await client.rpc('onboard', { p_source: 'ko', p_target: 'en', p_timezone: 'Asia/Seoul', p_name: 'Integration learner' })).error);
+    assert.ifError((await client.rpc('complete_signup', { p_source: 'ko', p_target: 'en', p_timezone: 'Asia/Seoul',
+      p_name: 'Integration learner' })).error);
     clients.push(client);
   }
   const [one, two] = clients;

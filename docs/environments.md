@@ -57,13 +57,13 @@ cd apps/mobile
 npx --yes eas-cli@latest env:exec development 'APP_ENV=development npx --yes eas-cli@latest build --platform ios --profile beta'
 ```
 
-서버 Secrets 필수 이름: `APP_ENV`, `AI_PROVIDER`, `AI_API_KEY`, `AI_TRANSLATION_MODEL`, `AI_TTS_MODEL`, `AI_TTS_VOICE`. 서버 제공자 어댑터는 현재 OpenAI API 형식의 검증용 연결이며 공급자/모델의 제품 채택을 확정한 것은 아니다. `AI_PROVIDER=fixture`는 `APP_ENV=local`에서만 허용한다.
+서버 Secrets에는 `APP_ENV`, `AI_PROVIDER`, `AI_API_KEY`, `AI_TRANSLATION_MODEL`, `AI_TTS_MODEL`, `AI_TTS_VOICE`를 설정한다. `AI_PROVIDER=fixture`는 `APP_ENV=local`에서만 허용한다.
 
 운영 배포는 자동 실행하지 않는다. 먼저 개발 프로젝트에 migration·함수를 적용하고 통합 테스트 후 동일 Git revision을 운영에 승격한다. CI는 현재 로컬 테스트만 실행한다. 추후 배포 워크플로를 추가할 때 GitHub protected environment에서 승인하고, 각 작업은 명시적 `--project-ref`를 사용한다. Supabase 관리 토큰은 CI 배포 인증용이며 런타임 API 키와 분리한다. 운영 SQL을 로컬/개발로 복사해 테스트하지 않는다.
 
 클라우드 설정 완료 시 확인: 서로 다른 Auth 사용자 풀, provider별 callback URL, 개인 정보 없는 개발 테스트 데이터, 개발 앱의 운영 URL 거부, 운영 fixture 거부, 키 교체 후 함수 재실행, 환경별 비용 알림. 실제 키 값은 문서나 대화에 붙이지 않는다.
 
-카드 생성 음성 인식은 동일한 서버 AI 키를 사용한다. `AI_TRANSCRIPTION_MODEL`은 선택 설정이며 기본값은 `gpt-4o-mini-transcribe`다. 로컬 예시 파일에 명시되어 있고 개발·운영에서는 각 프로젝트 Secrets에서 관리한다. `fixture` 모드는 가짜 음성 인식 결과를 만들지 않고 미설정 상태를 반환한다. 원본 녹음은 서버 DB/Storage에 저장하지 않고 인식 요청에만 전달한다.
+음성 인식에는 `gpt-transcribe`, 번역과 말하기 판정에는 `gpt-6-luna`, 정답 듣기에는 `gpt-realtime-2.1-mini`를 사용한다. 로컬은 `supabase/.env.local`을 읽고 개발·운영은 각 Supabase 프로젝트의 Edge Function Secrets를 읽는다. 원본 녹음은 인식 요청에만 전달하며 새로 합성한 정답 음성은 비공개 Storage에 WAV로 저장한다. Realtime으로 전환할 때는 WAV 사용을 허용하는 `202612160001_realtime_answer_audio.sql`을 서버 함수와 함께 배포한다.
 
 ## 학습 알림
 

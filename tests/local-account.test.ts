@@ -10,7 +10,9 @@ it('never includes local account credentials in development or production config
     for (const environment of ['development', 'production']) {
       vi.stubEnv('APP_ENV', environment);
       vi.stubEnv('EXPO_PUBLIC_SUPABASE_URL', `https://${registry[environment].projectRef}.supabase.co`);
-      expect(appConfig().extra).not.toHaveProperty('localTestAccount');
+      const extra = appConfig().extra;
+      expect(extra).not.toHaveProperty('localTestAccount');
+      expect(extra).not.toHaveProperty('localSignupTestAccount');
     }
   } finally {
     Object.assign(registry, previous);

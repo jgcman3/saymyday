@@ -1,7 +1,7 @@
 import { useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, ScrollView, View, type PointerEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon } from './icon';
+import { AnswerToggle, SentenceAnswer } from './sentence-answer';
 import { BrandMark } from './launch-screen';
 import { useAppLanguage } from '../lib/app-language';
 import { useApp } from '../lib/state';
@@ -11,34 +11,41 @@ const pageInset = 12;
 const pages = [
   {
     image: require('../../assets/guide-register.jpg'),
-    title: '오늘 한 말로 배워요.',
-    detail: '자주 하는 말을 배울 언어로 저장해요. 비슷한 상황에서 바로 써볼 수 있어요.',
+    title: '오늘 친구에게 뭐라고 했나요?',
+    detail: '평소에 잘 안 쓰는 말은 외국인에게도 사용할 기회가 드물어요. 오늘 친구에게 한 말 중 하나를 앱에 남겨 보세요.',
   },
   {
     image: require('../../assets/guide-speak.jpg'),
-    title: '정답 보기 전에 말해요.',
-    detail: '홈에서 마이크로 먼저 말해요. 내가 직접 답할 수 있는지 확인해요.',
+    title: '그 말, 외국어로 해 볼까요?',
+    detail: '남긴 말을 배우고 싶은 언어로 바꿔 드려요. 아래 문장을 어떻게 말할지 떠올려 보고, ‘정답 보기’를 눌러 보세요.',
     example: true,
   },
   {
     image: require('../../assets/guide-review.jpg'),
-    title: '다른 날 다시 떠올려요.',
-    detail: '복습할 문장이 홈에 나와요. 정답을 보지 않고 한 번에 맞히면 다음 복습까지 간격이 길어져요.',
+    title: '다른 날 한 번 더 말해 봐요',
+    detail: '전에 남긴 표현을 익숙해진 정도에 따라 반복해서 학습시켜요. ‘말하기’를 눌러 한 번 더 소리 내어 말해 보세요.',
   },
   {
     image: require('../../assets/guide-conversation.jpg'),
-    title: '같은 상황에서 외국어로 말해야 한다면?',
-    detail: '연습해 둔 한 문장이 있으면 먼저 말을 건네고 대화를 이어 가기가 한결 편해져요.',
+    title: '다음엔 먼저 말을 걸어 봐요',
+    detail: '다른 언어로 대화할 때도 주말 얘기를 하고 약속을 잡아요. 친구에게 늘 하던 말을 연습해 두면 처음 만난 외국인에게도 말을 걸기가 한결 편해요.',
   },
 ] as const;
-const exampleSentence = { ko: '커피 한 잔 주세요.', en: 'Could I have a coffee, please?', ja: 'コーヒーを一杯ください。', ar: 'أريد كوبًا من القهوة، من فضلك.' };
+const exampleSentence = {
+  ko: '이번 주말에 뭐 해?',
+  en: 'What are you doing this weekend?',
+  ja: '今週末は何する？',
+  ar: 'ما خططك لعطلة نهاية هذا الأسبوع؟',
+  zh: '这周末你打算做什么？',
+};
 
 export function LearningGuide({ actionLabel, closeLabel, onAction }: { actionLabel: string; closeLabel?: string; onAction(): void }) {
   const c = usePalette();
   const { language, t } = useAppLanguage();
   const { profile } = useApp();
   const exampleSource = exampleSentence[language];
-  const exampleAnswer = exampleSentence[profile?.target_language ?? (language === 'en' ? 'ja' : 'en')];
+  const exampleLanguage = profile?.target_language ?? (language === 'en' ? 'ja' : 'en');
+  const exampleAnswer = exampleSentence[exampleLanguage];
   const insets = useSafeAreaInsets();
   const pager = useRef<ComponentRef<typeof ScrollView>>(null);
   const mouseStart = useRef<{ x: number; y: number } | null>(null);
@@ -102,19 +109,11 @@ export function LearningGuide({ actionLabel, closeLabel, onAction }: { actionLab
                 <Label accessibilityRole="header" style={styles.title}>{t(page.title)}</Label>
                 <Label style={{ fontSize: 15, color: c.muted }}>{t(page.detail)}</Label>
               </View>
-              {'example' in page && <Pressable accessibilityRole="button" accessibilityState={{ expanded: revealed }}
-                accessibilityLabel={`${revealed ? exampleAnswer : exampleSource} ${t(revealed ? '정답 가리기' : '정답 보기')}`}
-                tabIndex={active ? 0 : -1} onPress={() => setRevealed(!revealed)} style={({ pressed }) => [styles.panel, {
-                  borderColor: c.border, backgroundColor: c.card, padding: 14, gap: 4, opacity: pressed ? 0.75 : 1,
-                }]}>
+              {'example' in page && <View style={[styles.panel, { backgroundColor: c.card, padding: 14, gap: 4 }]}>
                 <Label style={{ fontSize: 18, fontWeight: '600' }}>{exampleSource}</Label>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Icon name="flip" color={c.muted} size={17} />
-                  <Label style={{ flex: 1, fontSize: 14, color: revealed ? c.ink : c.muted }}>
-                    {revealed ? exampleAnswer : t('답을 떠올린 뒤 눌러 보세요')}
-                  </Label>
-                </View>
-              </Pressable>}
+                <SentenceAnswer text={exampleAnswer} language={exampleLanguage} visible={revealed} />
+                <AnswerToggle expanded={revealed} tabIndex={active ? 0 : -1} onPress={() => setRevealed(!revealed)} />
+              </View>}
             </ScrollView>
           </View>;
         })}

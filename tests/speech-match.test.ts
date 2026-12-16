@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { confidentSpeech, englishPronunciationCandidate, speechKey, speechScript } from '../supabase/functions/_shared/speech-match';
-import { judgeSpeech, transcribe, transcribeReview, translate } from '../supabase/functions/_shared/provider';
-const config = { fixture: false, apiKey: 'test', speechModel: 'gpt-6-luna', transcriptionModel: 'gpt-4o-mini-transcribe' } as Parameters<typeof judgeSpeech>[0];
+import { judgeSpeech, synthesize, transcribe, transcribeReview, translate } from '../supabase/functions/_shared/provider';
+const config = { fixture: false, apiKey: 'test', speechModel: 'gpt-6-luna', translationModel: 'gpt-6-luna', transcriptionModel: 'gpt-4o-mini-transcribe' } as Parameters<typeof judgeSpeech>[0];
 const coffee = { source: '커피 한 잔 주세요.', sourceLanguage: 'ko', answer: 'Could I have a coffee, please?', language: 'en' } as const;
 const judgment = (fields: object) => Response.json({ choices: [{ message: { content:
   JSON.stringify({ spokenLanguage: 'en', ...fields }),
@@ -35,8 +35,31 @@ it('rejects clearly foreign scripts while leaving shared writing systems and num
   expect(speechScript('May I have a coffee?', 'en')).toBe('target');
   expect(speechScript('Please 커피 한 잔 주세요.', 'en')).toBe('ambiguous');
   expect(speechScript('日曜日', 'ja')).toBe('ambiguous');
+  expect(speechScript('请给我一杯咖啡。', 'zh')).toBe('target');
+  expect(speechScript('ありがとう。', 'zh')).toBe('other');
   expect(speechScript('OK', 'ko')).toBe('ambiguous');
   expect(speechScript('42', 'en')).toBe('ambiguous');
+});
+it('accepts a Mandarin paraphrase as a correct Chinese answer', async () => {
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(init.body as string);
+    expect(body.response_format.json_schema.schema.properties.spokenLanguage.enum).toContain('zh');
+    return judgment({ spokenLanguage: 'zh', comparison: 'same_meaning' });
+  });
+  await expect(judgeSpeech(config, { ...coffee, language: 'zh', answer: '请给我一杯咖啡。', spoken: '麻烦给我一杯咖啡。' }))
+    .resolves.toEqual({ result: 'success' });
+});
+it('requests Mandarin pronunciation from a text-to-speech model that accepts instructions', async () => {
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    expect(url).toBe('https://api.openai.com/v1/audio/speech');
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      input: '学生。', instructions: 'Speak in standard Mandarin Chinese.',
+    });
+    return new Response(new Uint8Array([1, 2, 3]));
+  });
+  const result = await synthesize({ ...config, ttsModel: 'gpt-4o-mini-tts', voice: 'coral' }, '学生。', 'zh');
+  expect(result).toMatchObject({ contentType: 'audio/mpeg', extension: 'mp3' });
+  expect(result.bytes.byteLength).toBe(3);
 });
 it('hints the target language and preserves the returned transcript for validation', async () => {
   vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {

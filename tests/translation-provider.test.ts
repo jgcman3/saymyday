@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { translate } from '../supabase/functions/_shared/provider';
-const config = { fixture: false, apiKey: 'test-openai-key', translationModel: 'gpt-4o-mini' } as Parameters<typeof translate>[0];
+const config = { fixture: false, apiKey: 'test-openai-key', translationModel: 'gpt-6-luna' } as Parameters<typeof translate>[0];
 afterEach(() => vi.unstubAllGlobals());
 
 it('sends translation to OpenAI and keeps the first three distinct, valid answers', async () => {
@@ -8,6 +8,7 @@ it('sends translation to OpenAI and keeps the first three distinct, valid answer
     expect(url).toBe('https://api.openai.com/v1/chat/completions');
     expect(new Headers(init.headers).get('Authorization')).toBe('Bearer test-openai-key');
     const body = JSON.parse(init.body as string);
+    expect(body).toMatchObject({ model: 'gpt-6-luna', reasoning_effort: 'none' });
     expect(body.messages[1]).toEqual({ role: 'user', content: '회의를 내일로 미룰까요?' });
     const answers = [
       ' Shall we postpone the meeting until tomorrow? ',
@@ -28,6 +29,17 @@ it('sends translation to OpenAI and keeps the first three distinct, valid answer
 it('accepts a translation with a single natural answer', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ choices: [{ message: { content: JSON.stringify({ answers: ['Hello.'], note: '', needsClarification: false }) } }] }));
   expect(await translate(config, '안녕하세요.', 'ko', 'en')).toEqual({ answer: 'Hello.', alternatives: [], note: '' });
+});
+it('requests Simplified Chinese and accepts a Mandarin answer', async () => {
+  vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+    const { messages } = JSON.parse(init.body as string);
+    expect(messages[0].content).toContain('from ko to zh');
+    expect(messages[0].content).toContain('Simplified Chinese');
+    return Response.json({ choices: [{ message: { content: JSON.stringify({
+      answers: ['おはようございます。', '早上好。'], note: '', needsClarification: false,
+    }) } }] });
+  });
+  expect(await translate(config, '좋은 아침이에요.', 'ko', 'zh')).toEqual({ answer: '早上好。', alternatives: [], note: '' });
 });
 it('rejects missing translation results', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ choices: [] }));

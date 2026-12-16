@@ -6,9 +6,9 @@ insert into auth.users(id,email) values
  ('22222222-2222-4222-8222-222222222222','two@test.invalid');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
-select lives_ok($$select public.onboard('ko','en','Asia/Seoul','Test learner')$$,'onboard authenticated user');
+select lives_ok($$select public.complete_signup('ko','en','Asia/Seoul','Test learner')$$,'onboard authenticated user');
 select is((select daily_limit from public.today_registration_status()),5,'new account can register five sentences per day');
-select lives_ok($$select public.onboard('ja','en','UTC','Test learner')$$,'repeated onboarding is idempotent');
+select lives_ok($$select public.complete_signup('ja','en','UTC','Test learner')$$,'repeated onboarding is idempotent');
 select is((select source_language from public.profiles),'ko','source language stays immutable');
 select throws_ok($$insert into public.phrases(user_id,source) values('11111111-1111-4111-8111-111111111111','bypass')$$,'42501',null,'cannot bypass save RPC');
 reset role;

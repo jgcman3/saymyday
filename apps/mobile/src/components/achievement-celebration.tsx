@@ -104,7 +104,7 @@ function CelebrationCard({ title, level, onContinue }: Pick<Notice, 'title' | 'l
   return <Modal transparent animationType="fade" accessibilityLabel={heading} onRequestClose={onContinue}>
     <ScrollView style={celebration.backdrop} contentContainerStyle={celebration.center}>
       <View accessibilityViewIsModal style={celebration.dialog} onAccessibilityEscape={onContinue}>
-        <Panel style={{ ...celebration.panel, backgroundColor: colors.paper, borderColor: colors.edge }}>
+        <Panel style={{ ...celebration.panel, backgroundColor: colors.paper }}>
           <View aria-hidden pointerEvents="none" style={celebration.cover}>
             <View style={celebration.coverFrame} />
             <View style={celebration.halo}><View style={celebration.haloCenter} /></View>

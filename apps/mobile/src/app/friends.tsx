@@ -140,7 +140,7 @@ function FriendRow({ friend, divider, onReactionComplete }: {
       <Pressable accessibilityRole="button" accessibilityLabel={t(friend.reacted_today ? '{name}님에게 오늘 응원 보냄' : '{name}님에게 응원 보내기', { name: friend.display_name })}
         disabled={disabled} accessibilityState={{ disabled, busy: sending }} onPress={() => void sendReaction()}
         style={({ pressed }) => [friendStyles.reactionButton, { opacity: pressed ? 0.6 : 1 }]}>
-        <View style={[friendStyles.reactionIcon, { backgroundColor: c.background, borderColor: c.border }]}>
+        <View style={[friendStyles.reactionIcon, { backgroundColor: friend.reacted_today ? c.selected : c.control }]}>
           {sending ? <ActivityIndicator size="small" color={c.muted} /> : friend.reacted_today
             ? <Icon name="check" size={17} color={c.muted} />
             : <Label aria-hidden style={friendStyles.reactionEmoji}>{friendCheer.emoji}</Label>}
@@ -164,7 +164,7 @@ const friendStyles = StyleSheet.create({
   title: { flex: 1, minWidth: 0, fontSize: 12, lineHeight: 20 },
   level: { minWidth: 36, textAlign: 'right', fontSize: 13, lineHeight: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },
   reactionButton: { width: 44, height: 44, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
-  reactionIcon: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  reactionIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   reactionEmoji: { fontSize: 17, lineHeight: 22 },
   reactionFeedback: { paddingBottom: 9, paddingRight: 6 },
   feedback: { fontSize: 13, lineHeight: 20 },

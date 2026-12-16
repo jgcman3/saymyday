@@ -104,7 +104,7 @@ export function StateProvider({ children }: PropsWithChildren) {
       const result = await supabase.from('profiles').select('*').eq('id', owner).maybeSingle();
       if (result.error) throw result.error;
       if (!current()) return;
-      if (!result.data) { setProfile(null); setReady(true); return; }
+      if (!result.data) { setProfile(null); setError(''); setReady(true); return; }
       const viewer = result.data;
       if (viewer.account_deletion_requested_at) {
         setProfile(viewer); setLibrary(emptyLibrary); setDaily([]); setPeak(0); setReady(true);

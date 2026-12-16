@@ -1,13 +1,12 @@
 import Svg, { Path } from 'react-native-svg';
 const paths = {
   retry: 'M4 10a8 8 0 1 1 1 8M4 4v6h6',
-  flip: 'M4 8h14m-4-4 4 4-4 4M20 16H6m4-4-4 4 4 4',
   speaker: 'M11 5 6 9H3v6h3l5 4V5Zm4 3a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14',
   mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0V5ZM5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8',
-  stop: 'M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z',
   menu: 'M5 6h14M5 12h14M5 18h14',
   check: 'M5 12l4 4L19 6',
   cross: 'M6 6l12 12M18 6 6 18',
+  focus: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M12 12h.01',
   triangle: 'M12 4 21 20H3Z',
   lock: 'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5Zm7 4v3',
   home: 'M3 10 12 3l9 7M5 9v11h5v-6h4v6h5V9',
@@ -53,5 +52,8 @@ const paths = {
 } as const;
 export type IconName = keyof typeof paths;
 export function Icon({ name, color, size = 22 }: { name: IconName; color: string; size?: number }) {
-  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden><Path d={paths[name]} /></Svg>;
+  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color}
+    strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <Path d={paths[name]} />
+  </Svg>;
 }

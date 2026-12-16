@@ -1,4 +1,4 @@
-import { Platform, Pressable, Share, View } from 'react-native';
+import { Platform, Pressable, Share, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { useState } from 'react';
@@ -8,6 +8,7 @@ import { languageNames } from '../../lib/language-names';
 import { translateMilestone } from '../../lib/translation';
 import { supabase } from '../../lib/supabase';
 import { StreakOrnament } from '../../components/achievement-ornaments';
+import { LegalLinks } from '../../components/legal-links';
 import { Label, Panel, Screen, usePalette } from '../../components/ui';
 import { Icon, type IconName } from '../../components/icon';
 import { streakProgress, streakTitleProgress } from '../../../../../packages/domain/progress';
@@ -20,7 +21,7 @@ const installUrl: string | undefined = Platform.select({
 function MenuRow({ title, detail, icon, onPress }: { title: string; detail?: string; icon: IconName; onPress(): void }) {
   const c = usePalette();
   return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail} onPress={onPress}
-    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingVertical: 8, opacity: pressed ? 0.5 : 1 })}>
+    style={({ pressed }) => [layout.menuRow, { opacity: pressed ? 0.5 : 1 }]}>
     <Icon name={icon} color={c.ink} size={20} />
     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
       <Label style={{ fontSize: 15 }}>{title}</Label>
@@ -43,7 +44,7 @@ export default function Me() {
   }
 
   return <Screen>
-    <Panel>
+    <Panel style={layout.profilePanel}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View accessible accessibilityLabel={`${t('연속 학습 칭호')}, ${title}`}
           style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -67,7 +68,7 @@ export default function Me() {
       {profile && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}><Label style={{ fontSize: 22, fontWeight: '600', lineHeight: 30 }}>{t(languageNames[profile.source_language])}</Label><Icon name="arrow" color={c.muted} size={20} /><Label style={{ fontSize: 22, fontWeight: '600', lineHeight: 30 }}>{t(languageNames[profile.target_language])}</Label></View>}
       <Label style={{ fontSize: 12, color: c.muted }}>{t('학습 기준 시간대')} · {profile?.timezone}</Label>
     </Panel>
-    <Panel style={{ paddingVertical: 6, gap: 0 }}>
+    <Panel style={layout.menuPanel}>
       <MenuRow title={t('친구')} icon="user" onPress={() => router.push('/friends')} />
       {installUrl && <>
         <View style={{ height: 1, backgroundColor: c.border }} />
@@ -87,9 +88,16 @@ export default function Me() {
       <View style={{ height: 1, backgroundColor: c.border }} />
       <MenuRow title={t('로그아웃')} icon="logout" onPress={() => { void supabase.auth.signOut().then(({ error }) => { if (error) setError(t('로그아웃하지 못했어요. 다시 시도해 주세요.')); }); }} />
     </Panel>
-    <Panel style={{ paddingVertical: 6 }}>
+    <Panel style={layout.menuPanel}>
       <MenuRow title={t('계정 탈퇴')} icon="trash" onPress={() => router.push('/delete-account')} />
     </Panel>
-    {!!error && <Label>{error}</Label>}<Label style={{ fontSize: 11, color: c.muted, textAlign: 'center' }}>SayMyDay · {t('개발 빌드')} {Constants.expoConfig?.extra?.environment}</Label>
+    <LegalLinks />
+    {!!error && <Label>{error}</Label>}
   </Screen>;
 }
+
+const layout = StyleSheet.create({
+  profilePanel: { paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
+  menuPanel: { paddingHorizontal: 16, paddingVertical: 4, gap: 0 },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingVertical: 4 },
+});

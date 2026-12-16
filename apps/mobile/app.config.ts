@@ -16,6 +16,11 @@ function readInstallUrl(value: string | undefined, platform: 'ios' | 'android') 
   return url.href;
 }
 
+function readLocalAccount(fileName: string) {
+  const accountFile = resolve(__dirname, '../../.local', fileName);
+  return existsSync(accountFile) ? JSON.parse(readFileSync(accountFile, 'utf8')) : undefined;
+}
+
 export default (): ExpoConfig => {
   const environment = process.env.APP_ENV ?? 'local';
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'http://127.0.0.1:56321';
@@ -24,10 +29,9 @@ export default (): ExpoConfig => {
   const iosInstallUrl = readInstallUrl(process.env.EXPO_PUBLIC_IOS_INSTALL_URL, 'ios');
   const androidInstallUrl = readInstallUrl(process.env.EXPO_PUBLIC_ANDROID_INSTALL_URL, 'android');
   const appIcon = './assets/saymyday-app-icon.png';
-  const accountFile = resolve(__dirname, '../../.local/test-account.json');
   // Disposable local credentials are intentionally exposed only in local app config.
-  const localTestAccount = environment === 'local' && existsSync(accountFile)
-    ? JSON.parse(readFileSync(accountFile, 'utf8')) : undefined;
+  const localTestAccount = environment === 'local' ? readLocalAccount('test-account.json') : undefined;
+  const localSignupTestAccount = environment === 'local' ? readLocalAccount('signup-test-account.json') : undefined;
   return {
     name: environment === 'production' ? 'SayMyDay' : `SayMyDay (${environment})`,
     slug: 'saymyday', version: '0.1.0', scheme: target.scheme, orientation: 'portrait', userInterfaceStyle: 'automatic',
@@ -41,7 +45,7 @@ export default (): ExpoConfig => {
     android: { package: target.applicationId, ...(googleServicesFile ? { googleServicesFile } : {}) },
     plugins: [
       'expo-router', 'expo-secure-store', 'expo-web-browser',
-      ['expo-localization', { supportedLocales: ['ko', 'en', 'ja', 'ar'] }],
+      ['expo-localization', { supportedLocales: ['ko', 'en', 'ja', 'ar', 'zh-Hans'] }],
       'expo-notifications',
       ['expo-widgets', { widgets: [{
         name: 'StudyWidget', displayName: '오늘도 한 문장', description: '오늘의 문장 중 하나를 골라 보여줘요.',
@@ -57,6 +61,7 @@ export default (): ExpoConfig => {
       androidPushConfigured: Boolean(googleServicesFile),
       eas: { projectId: '71d3f1e8-de5f-4330-84a9-9c979eaf307d' },
       ...(localTestAccount ? { localTestAccount } : {}),
+      ...(localSignupTestAccount ? { localSignupTestAccount } : {}),
     },
   };
 };

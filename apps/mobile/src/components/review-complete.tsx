@@ -4,12 +4,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Card } from '../../../../packages/contracts';
 import { reviewNoteCards, type ReviewNote, type ReviewSpeech } from '../../../../packages/domain/practice';
 import { useAppLanguage } from '../lib/app-language';
+import { BottomMenuInsetContext } from '../lib/bottom-menu-layout';
 import { useApp } from '../lib/state';
 import { Icon, type IconName } from './icon';
-import { FloatingBack, Label, Panel, ScreenBottomInset, styles, usePalette } from './ui';
+import { BackHeader, Label, Panel, styles, usePalette } from './ui';
 
-export function ReviewComplete({ title, ordinal, header, footer, onBack, onRestart, onCards, onPrevious, sentences, successes, failures, mistakes, acceptedAlternatives }: {
-  title: string; ordinal?: number | null; header?: ReactNode; footer?: ReactNode;
+export function ReviewComplete({ title, ordinal, header, footer, topPadding, onBack, onRestart, onCards, onPrevious, sentences, successes, failures, mistakes, acceptedAlternatives }: {
+  title: string; ordinal?: number | null; header?: ReactNode; footer?: ReactNode; topPadding?: number;
   onBack?(): void; onRestart?(): void; onCards(): void; onPrevious?(): void;
   sentences: number; successes: number; failures: number; mistakes: ReviewNote | null; acceptedAlternatives: ReviewNote | null;
 }) {
@@ -17,7 +18,7 @@ export function ReviewComplete({ title, ordinal, header, footer, onBack, onResta
   const tones = useColorScheme() === 'dark' ? noteTones.dark : noteTones.light;
   const { t } = useAppLanguage();
   const insets = useSafeAreaInsets();
-  const bottomInset = useContext(ScreenBottomInset);
+  const menuInset = useContext(BottomMenuInsetContext);
   const { cardById } = useApp();
   const [noteOpen, setNoteOpen] = useState(false);
   const sections = useMemo(() => {
@@ -54,14 +55,14 @@ export function ReviewComplete({ title, ordinal, header, footer, onBack, onResta
     </View>
     <View style={{ flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: onPrevious ? 16 : 32, paddingTop: 12 }}>
       {actions.map(action => <Pressable key={action.title} accessibilityRole="button" accessibilityLabel={action.label} onPress={action.onPress} style={({ pressed }) => ({ minWidth: 76, minHeight: 88, alignItems: 'center', gap: 10, opacity: pressed ? 0.6 : 1 })}>
-        <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, alignItems: 'center', justifyContent: 'center' }}><Icon name={action.icon} color={c.ink} size={24} /></View>
+        <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: c.control, alignItems: 'center', justifyContent: 'center' }}><Icon name={action.icon} color={c.ink} size={24} /></View>
         <Label style={{ fontSize: 12, color: c.muted }}>{action.title}</Label>
       </Pressable>)}
     </View>
     {entryCount > 0 && <Pressable accessibilityRole="button" accessibilityLabel={`${t('오답 노트')}, ${countLabel}`}
       aria-expanded={noteOpen} onPress={() => setNoteOpen(open => !open)} style={({ pressed }) => ({ width: '100%', minHeight: 54, paddingHorizontal: 16,
-        flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, borderColor: c.border,
-        backgroundColor: c.card, opacity: pressed ? 0.7 : 1 })}>
+        flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16,
+        backgroundColor: noteOpen ? c.selected : c.card, opacity: pressed ? 0.7 : 1 })}>
       <Icon name="openBook" size={20} color={c.ink} />
       <Label style={{ flex: 1, fontWeight: '600' }}>{t('오답 노트')}</Label>
       <Label style={{ fontSize: 13, color: c.muted }}>{countLabel}</Label>
@@ -70,13 +71,15 @@ export function ReviewComplete({ title, ordinal, header, footer, onBack, onResta
   </View>;
 
   return <View style={{ flex: 1, backgroundColor: c.background }}>
+    {onBack && <BackHeader onPress={onBack} />}
     <SectionList<NoteCard, NoteSection> sections={noteOpen ? sections : emptySections} keyExtractor={noteKey}
+      style={{ flex: 1 }}
       ItemSeparatorComponent={NoteSeparator} stickySectionHeadersEnabled={false}
       initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
       ListHeaderComponent={<View style={{ gap: styles.screen.gap }}>{header}{summary}</View>}
       ListFooterComponent={footer == null ? undefined : <>{footer}</>} ListFooterComponentStyle={{ flexGrow: 1 }}
-      contentContainerStyle={[styles.screen, { gap: 0, paddingTop: Math.max(28, insets.top + 12),
-        paddingBottom: Math.max(36, bottomInset, onBack ? insets.bottom + 96 : 0) }]}
+      contentContainerStyle={[styles.screen, { gap: 0, paddingTop: topPadding ?? (onBack ? 4 : Math.max(28, insets.top + 12)),
+        paddingBottom: (onBack ? Math.max(36, insets.bottom + 12) : 36) + menuInset }]}
       renderSectionHeader={({ section }) => hasAccepted ?
         <Label accessibilityRole="header" style={{ marginTop: section.key === 'accepted' && sections.length > 1 ? 20 : 0,
           marginBottom: 8, fontSize: 14, fontWeight: '700', color: c.muted }}>{section.title}</Label> : null}
@@ -86,9 +89,9 @@ export function ReviewComplete({ title, ordinal, header, footer, onBack, onResta
         const status = accepted
           ? t(speech?.acceptedWord ? '발음 보정 후 정답' : '다른 표현도 정답')
           : t(speech ? '틀린 문장' : '다시 연습할 문장');
-        return <Panel style={{ padding: 18, gap: 12, borderRadius: 18, borderStartWidth: 3, borderStartColor: tone.edge }}>
+        return <Panel style={{ padding: 18, gap: 12, borderRadius: 18, backgroundColor: tone.background }}>
           <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6,
-            paddingHorizontal: 10, paddingVertical: 4, borderRadius: 16, backgroundColor: tone.background }}>
+            paddingHorizontal: 10, paddingVertical: 4, borderRadius: 16, backgroundColor: `${tone.ink}17` }}>
             <Icon name={accepted ? 'check' : 'cross'} size={16} color={tone.ink} />
             <Label style={{ flexShrink: 1, fontSize: 13, lineHeight: 20, fontWeight: '700', color: tone.ink }}>{status}</Label>
           </View>
@@ -108,7 +111,6 @@ export function ReviewComplete({ title, ordinal, header, footer, onBack, onResta
           </>}
         </Panel>;
       }} />
-    {onBack && <FloatingBack onPress={onBack} />}
   </View>;
 }
 
@@ -116,12 +118,12 @@ type NoteCard = { card: Card; speech?: ReviewSpeech };
 type NoteSection = { key: 'mistakes' | 'accepted'; title: string; data: NoteCard[] };
 const noteTones = {
   light: {
-    mistakes: { ink: '#783611', background: '#FBE8DA', edge: '#BD632E' },
-    accepted: { ink: '#20633E', background: '#E4F3E9', edge: '#2C8655' },
+    mistakes: { ink: '#783611', background: '#FBE8DA' },
+    accepted: { ink: '#20633E', background: '#E4F3E9' },
   },
   dark: {
-    mistakes: { ink: '#FFD0AD', background: '#482D23', edge: '#E7955A' },
-    accepted: { ink: '#A9EBBD', background: '#1F392B', edge: '#66BE88' },
+    mistakes: { ink: '#FFD0AD', background: '#482D23' },
+    accepted: { ink: '#A9EBBD', background: '#1F392B' },
   },
 };
 const emptySections: readonly NoteSection[] = [];

@@ -9,12 +9,12 @@ values ('e9000000-0000-4000-8000-000000000001', 'ko', 'en', 'Asia/Seoul', '친�
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'e9000000-0000-4000-8000-000000000002', true);
-select throws_ok($$select public.onboard('ko','en','Asia/Seoul','신규',null,gen_random_uuid())$$,
+select throws_ok($$select public.complete_signup('ko','en','Asia/Seoul','신규',null,gen_random_uuid())$$,
   'P0001', 'invalid_friend_code', 'an invalid code leaves sign-up pending');
 select is_empty('select id from public.profiles', 'invalid codes do not create an account profile');
-select is((public.onboard('ko','en','Asia/Seoul','신규','search','e9100000-0000-4000-8000-000000000001')).signup_source,
+select is((public.complete_signup('ko','en','Asia/Seoul','신규','search','e9100000-0000-4000-8000-000000000001')).signup_source,
   'friend', 'a valid code records the friend referral');
-select is((public.onboard('ko','en','Asia/Seoul','신규',null)).signup_inviter_id,
+select is((public.complete_signup('ko','en','Asia/Seoul','신규')).signup_inviter_id,
   'e9000000-0000-4000-8000-000000000001'::uuid, 'retrying sign-up preserves the original referral');
 select public.acknowledge_onboarding_welcome();
 select is_empty('select * from public.list_friends()', 'a pending sign-up has no new friendship');

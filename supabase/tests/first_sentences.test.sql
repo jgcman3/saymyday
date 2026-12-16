@@ -12,9 +12,9 @@ select ok(not has_function_privilege('authenticated', 'public.begin_account_dele
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'e4000000-0000-4000-8000-000000000001', true);
-select is((public.onboard('ko','en','UTC','하늘','friend')).signup_source, 'friend', 'signup stores how the user found the app');
+select is((public.complete_signup('ko','en','UTC','하늘','friend')).signup_source, 'friend', 'signup stores how the user found the app');
 select set_config('request.jwt.claim.sub', 'e4000000-0000-4000-8000-000000000002', true);
-select is((public.onboard('ko','en','UTC','하늘')).starter_step, 0, 'new accounts start with the first sentence prompt');
+select is((public.complete_signup('ko','en','UTC','하늘')).starter_step, 0, 'new accounts start with the first sentence prompt');
 select is((select onboarding_welcome_pending from public.profiles), false, 'welcome waits until first-sentences setup ends');
 select is((select friend_name from public.profiles), '하늘', 'two accounts can use the same nickname');
 select throws_ok($$select public.advance_starter(0, true)$$, 'P0001', 'first_sentence_required', 'setup cannot finish before the first card is saved');
@@ -56,7 +56,7 @@ reset role;
 insert into auth.users(id, email) values ('e4000000-0000-4000-8000-000000000003', 'first-sentences-later@test.invalid');
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'e4000000-0000-4000-8000-000000000003', true);
-select is((public.onboard('en','ko','UTC','Star',null)).onboarding_welcome_pending, false, 'welcome waits until first-sentences setup ends');
+select is((public.complete_signup('en','ko','UTC','Star')).onboarding_welcome_pending, false, 'welcome waits until first-sentences setup ends');
 reset role;
 insert into public.translation_previews(id,user_id,source,answer,target_language) values
   ('e4100000-0000-4000-8000-000000000006', 'e4000000-0000-4000-8000-000000000003', 'Good morning.', '좋은 아침이에요.', 'ko');

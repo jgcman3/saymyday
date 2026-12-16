@@ -54,6 +54,7 @@ const languageScripts: Record<SourceLanguage, RegExp> = {
   ja: /[\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}]/u,
   ko: /\p{Script=Hangul}/u,
   ar: /\p{Script=Arabic}/u,
+  zh: /\p{Script=Han}/u,
 };
 const sharedScripts = /[\p{Script=Latin}\p{Script=Han}]/u;
 

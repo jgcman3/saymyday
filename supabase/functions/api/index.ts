@@ -1,7 +1,7 @@
 import { speechKey, speechScript } from '../_shared/speech-match.ts';
 import { createClient } from '@supabase/supabase-js';
 import { serverConfig, serviceConfig } from '../_shared/config.ts';
-import { translate, synthesize, transcribe, transcribeReview, judgeSpeech } from '../_shared/provider.ts';
+import { translate, synthesize, speechAudioKey, transcribe, transcribeReview, judgeSpeech } from '../_shared/provider.ts';
 import { readAudioUpload } from '../_shared/audio-upload.ts';
 import { normalizeExpression, type Preview, type SpeechReview } from '../../../packages/contracts/index.ts';
 import { localDay, projectStudy } from '../../../packages/domain/index.ts';
@@ -152,25 +152,35 @@ Deno.serve(async req => {
     if (body.action === 'listen') {
       const cardId = uuid(body.cardId);
       if (body.trackExposure !== undefined && typeof body.trackExposure !== 'boolean') return reply({ error: 'invalid_request' }, 400);
-      const card = await userClient.from('card_variants').select('answer').eq('id', cardId).eq('target_language', profile.target_language).single();
+      const card = await userClient.from('card_variants').select('answer,daily_expression_saves(card_id)')
+        .eq('id', cardId).eq('target_language', profile.target_language)
+        .single<{ answer: string; daily_expression_saves: { card_id: string } | null }>();
       if (card.error) return reply({ error: 'card_not_found' }, 404);
       if (body.trackExposure !== false) {
         const exposed = await userClient.rpc('expose_answer', { p_card: cardId });
         if (exposed.error) throw new Error('server_unavailable');
       }
       const lease = crypto.randomUUID();
-      const claim = await admin.rpc('claim_audio', { p_user: user.id, p_card: cardId, p_lease: lease });
+      const sharedKey = card.data.daily_expression_saves?.card_id
+        ? await speechAudioKey(config, card.data.answer, profile.target_language) : undefined;
+      const claim = sharedKey
+        ? await admin.rpc('claim_daily_expression_audio', { p_key: sharedKey, p_lease: lease })
+        : await admin.rpc('claim_audio', { p_user: user.id, p_card: cardId, p_lease: lease });
       if (claim.error) throw new Error('server_unavailable');
       let path = claim.data.object_path;
       if (!path && claim.data.lease_id !== lease) return reply({ pending: true }, 202);
       if (!path) {
+        const table = sharedKey ? 'daily_expression_audio' : 'media_assets';
+        const idColumn = sharedKey ? 'cache_key' : 'card_id';
+        const id = sharedKey ?? cardId;
         try {
-          const audio = await synthesize(config, card.data.answer);
+          const audio = await synthesize(config, card.data.answer, profile.target_language);
           if (Date.parse(claim.data.lease_until) <= Date.now()) return reply({ pending: true }, 202);
-          path = `${user.id}/${cardId}/${lease}.mp3`;
-          const upload = await admin.storage.from('card-audio').upload(path, audio, { contentType: 'audio/mpeg', upsert: false });
+          path = sharedKey ? `daily-expressions/${sharedKey}/${lease}.${audio.extension}` : `${user.id}/${cardId}/${lease}.${audio.extension}`;
+          const upload = await admin.storage.from('card-audio').upload(path, audio.bytes, { contentType: audio.contentType, upsert: false });
           if (upload.error) throw new Error('server_unavailable');
-          const completed = await admin.from('media_assets').update({ object_path: path }).eq('card_id', cardId).eq('lease_id', lease).select('card_id');
+          const asset = sharedKey ? { object_path: path, play_requests: 1 } : { object_path: path };
+          const completed = await admin.from(table).update(asset).eq(idColumn, id).eq('lease_id', lease).select(idColumn);
           // A transport error can follow a committed UPDATE. Preserve the uploaded file.
           if (completed.error) throw new Error('server_unavailable');
           if (!completed.data?.length) {
@@ -178,7 +188,7 @@ Deno.serve(async req => {
             throw new Error('card_not_found');
           }
         } catch (error) {
-          await admin.from('media_assets').delete().eq('card_id', cardId).eq('lease_id', lease).is('object_path', null);
+          await admin.from(table).delete().eq(idColumn, id).eq('lease_id', lease).is('object_path', null);
           throw error;
         }
       }

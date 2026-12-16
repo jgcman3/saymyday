@@ -3,7 +3,6 @@ import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { File } from 'expo-file-system';
-import Svg, { Circle } from 'react-native-svg';
 import type { SpeechReview } from '../../../../packages/contracts';
 import { api } from '../lib/supabase';
 import { startBrowserRecording } from '../lib/browser-recording';
@@ -11,12 +10,13 @@ import { registrationLimitReached } from '../lib/creation-input';
 import { useAppLanguage } from '../lib/app-language';
 import type { MessageKey } from '../lib/translation';
 import { StudyControlButton } from './study-control-button';
-import { Label, usePalette } from './ui';
+import { Label } from './ui';
 
 type Phase = 'idle' | 'preparing' | 'recording' | 'processing';
-type Capture = { held: boolean; cancelled: boolean; started: number; stopping: boolean; stop?: () => Promise<{ uri: string; blob?: Blob }>; timer?: ReturnType<typeof setTimeout> };
+type Capture = { cancelled: boolean; started: number; stopping: boolean; stop?: () => Promise<{ uri: string; blob?: Blob }>; timer?: ReturnType<typeof setTimeout> };
 const options = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64000 };
-const timerCircumference = 2 * Math.PI * 48;
+const recordingLimitMs = 30_000;
+const instruction = '버튼을 누르면 녹음이 시작돼요. 다 말하면 다시 눌러 주세요.';
 
 function recordingErrorMessage(error: unknown, uploading: boolean, reviewing: boolean): MessageKey {
   const code = error instanceof Error ? error.message : '';
@@ -34,22 +34,19 @@ function recordingErrorMessage(error: unknown, uploading: boolean, reviewing: bo
   }
 }
 
-export function HoldToRecord({
-  disabled, onText, onBusy, onError, reviewCardId, onReview,
-  mode = 'hold', consumeAutoStart, suspended = false,
+export function SpeechRecorder({
+  disabled, locked = false, onText, onBusy, onError, reviewCardId, onReview,
+  consumeAutoStart, suspended = false, guideText, inControlRow = false,
 }: {
   reviewCardId?: string; onReview?(review: SpeechReview): void;
-  disabled: boolean; onText(text: string): void; onBusy?(busy: boolean): void; onError(message: string): void;
-  mode?: 'hold' | 'toggle'; consumeAutoStart?(): boolean; suspended?: boolean;
+  disabled: boolean; locked?: boolean; onText?(text: string): void; onBusy?(busy: boolean): void; onError(message: string): void;
+  consumeAutoStart?(): boolean; suspended?: boolean; guideText?: string; inControlRow?: boolean;
 }) {
-  const c = usePalette();
   const { t } = useAppLanguage();
-  const toggle = mode === 'toggle';
-  const blocked = disabled || suspended;
+  const blocked = disabled || locked || suspended;
   const recorder = useAudioRecorder(options);
   const current = useRef<Capture | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
-  const [seconds, setSeconds] = useState(0);
   const callbacks = useRef({ onText, onBusy, onError, onReview, blocked, t });
   useEffect(() => { callbacks.current = { onText, onBusy, onError, onReview, blocked, t }; }, [onText, onBusy, onError, onReview, blocked, t]);
 
@@ -57,7 +54,8 @@ export function HoldToRecord({
     if (!capture.stop || capture.stopping) return;
     capture.stopping = true;
     clearTimeout(capture.timer);
-    const duration = Math.min(30_000, Date.now() - capture.started);
+    const duration = Math.min(recordingLimitMs, Date.now() - capture.started);
+    if (!capture.cancelled) setPhase('processing');
     let uri: string | undefined;
     let uploading = false;
     try {
@@ -65,10 +63,9 @@ export function HoldToRecord({
       uri = result.uri;
       if (capture.cancelled) return;
       if (duration < 300) {
-        callbacks.current.onError(callbacks.current.t(reviewCardId ? '버튼을 누른 채로 문장을 말해 주세요.' : '녹음이 너무 짧아요. 다시 말해 주세요.'));
+        callbacks.current.onError(callbacks.current.t('녹음이 너무 짧아요. 다시 말해 주세요.'));
         return;
       }
-      setPhase('processing');
       const body = new FormData();
       body.append('durationMs', String(duration));
       if (result.blob) {
@@ -89,7 +86,7 @@ export function HoldToRecord({
           : review);
       } else {
         const resultText = await api<{ source: string }>(body);
-        if (!capture.cancelled && !callbacks.current.blocked) callbacks.current.onText(resultText.source);
+        if (!capture.cancelled && !callbacks.current.blocked) callbacks.current.onText?.(resultText.source);
       }
     } catch (error) {
       if (!capture.cancelled) {
@@ -109,7 +106,7 @@ export function HoldToRecord({
   const cancel = useCallback(() => {
     const capture = current.current;
     if (!capture) return;
-    capture.cancelled = true; capture.held = false;
+    capture.cancelled = true;
     void finish(capture);
   }, [finish]);
   useEffect(() => { if (suspended) cancel(); }, [suspended, cancel]);
@@ -122,101 +119,86 @@ export function HoldToRecord({
     if (Platform.OS === 'web') document.addEventListener('visibilitychange', hide);
     return () => { subscription.remove(); if (Platform.OS === 'web') document.removeEventListener('visibilitychange', hide); };
   }, [cancel]);
-  useEffect(() => {
-    if (phase !== 'recording') return;
-    const timer = setInterval(() => setSeconds(Math.min(30, (Date.now() - (current.current?.started ?? Date.now())) / 1000)), 200);
-    return () => clearInterval(timer);
-  }, [phase]);
 
   const start = useCallback(async () => {
     if (callbacks.current.blocked || current.current) return;
-    const capture: Capture = { held: true, cancelled: false, started: 0, stopping: false };
+    const capture: Capture = { cancelled: false, started: 0, stopping: false };
     current.current = capture;
-    setSeconds(0); setPhase('preparing'); callbacks.current.onBusy?.(true); callbacks.current.onError('');
+    setPhase('preparing'); callbacks.current.onBusy?.(true); callbacks.current.onError('');
     try {
       if (Platform.OS === 'web') {
         if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('unavailable');
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        if (!capture.held || capture.cancelled) { stream.getTracks().forEach(track => track.stop()); return; }
+        if (capture.cancelled) { stream.getTracks().forEach(track => track.stop()); return; }
         capture.stop = startBrowserRecording(stream, () => { void finish(capture); }).stop;
       } else {
         const permission = await requestRecordingPermissionsAsync();
         if (!permission.granted) throw new Error('permission_denied');
-        if (!capture.held || capture.cancelled) return;
+        if (capture.cancelled) return;
         await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+        if (capture.cancelled) return;
         await recorder.prepareToRecordAsync();
-        recorder.record();
         capture.stop = async () => { await recorder.stop(); if (!recorder.uri) throw new Error('recording_failed'); return { uri: recorder.uri }; };
+        if (capture.cancelled) { await finish(capture); return; }
+        recorder.record();
+        if (!recorder.isRecording) throw new Error('recording_failed');
       }
       capture.started = Date.now();
-      if (!capture.held || capture.cancelled) { capture.cancelled = true; await finish(capture); return; }
       setPhase('recording');
-      capture.timer = setTimeout(() => { capture.held = false; void finish(capture); }, 30_000);
+      capture.timer = setTimeout(() => { void finish(capture); }, recordingLimitMs);
     } catch {
       if (!capture.cancelled) callbacks.current.onError(callbacks.current.t(reviewCardId ? '마이크 권한과 연결을 확인해 주세요.' : '마이크 권한과 연결을 확인해 주세요. 직접 입력할 수도 있어요.'));
       capture.cancelled = true;
       await finish(capture);
     } finally {
       if (!capture.stop && current.current === capture) {
+        if (Platform.OS !== 'web') await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
         current.current = null; setPhase('idle'); callbacks.current.onBusy?.(false);
-        if (Platform.OS !== 'web') void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
       }
     }
   }, [finish, recorder, reviewCardId]);
 
+  useFocusEffect(useCallback(() => cancel, [cancel]));
   useFocusEffect(useCallback(() => {
-    const timer = consumeAutoStart ? setTimeout(() => {
+    if (!consumeAutoStart) return;
+    const timer = setTimeout(() => {
       if (consumeAutoStart()) void start();
-    }, 0) : undefined;
-    return () => { clearTimeout(timer); cancel(); };
-  }, [cancel, consumeAutoStart, start]));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [consumeAutoStart, start]));
 
-  function release() {
+  function toggleRecording() {
     const capture = current.current;
-    if (capture) { capture.held = false; void finish(capture); }
+    if (capture) void finish(capture);
+    else void start();
   }
 
   const recording = phase === 'recording';
-  const showingStop = toggle && (recording || phase === 'preparing');
-  const buttonLabel = reviewCardId ? '말해서 정답 확인'
-    : toggle ? (recording ? '녹음 끝내기' : phase === 'preparing' ? '녹음 취소' : '녹음 시작') : '누르고 말하기';
-  const durationLabel = t('{seconds} / 30초', { seconds: Math.floor(seconds) });
-  const statusLabel = recording ? (toggle ? `${t('녹음 중')} · ${durationLabel}` : durationLabel)
-    : phase === 'preparing' ? t('마이크 준비 중…')
-    : phase === 'processing' ? t(reviewCardId ? '확인 중…' : '말한 내용을 글자로 바꾸고 있어요…') : '';
+  const processing = phase === 'processing';
+  const addingSentence = !reviewCardId;
+  const buttonLabel = t(recording ? '듣고 있어요... 멈추기' : processing ? '확인 중…' : '말하기');
 
-  return <View style={[styles.recorder, !reviewCardId && styles.creationRecorder]}>
-    {!!statusLabel && <View pointerEvents="none" style={reviewCardId ? styles.reviewStatus : undefined}>
-      <Label accessibilityLiveRegion="polite" style={{ fontSize: 13, lineHeight: 20, color: c.muted, textAlign: 'center' }}>{statusLabel}</Label>
+  return <View style={[styles.recorder, inControlRow ? styles.rowRecorder : styles.centeredRecorder, addingSentence && styles.creationRecorder]}>
+    {guideText && phase === 'idle' && !suspended && <View style={styles.guide}>
+      <View aria-hidden pointerEvents="none" style={styles.guideTail} />
+      <Label style={styles.guideText}>{guideText}</Label>
     </View>}
-    <StudyControlButton tone="mic" active={recording} icon={showingStop ? 'stop' : 'mic'} accessibilityLabel={t(buttonLabel)}
-      accessibilityHint={t(reviewCardId ? '누르는 동안 녹음하고 손을 떼면 글자로 바꿉니다. 최대 30초입니다.' : '학습할 문장을 최대 30초까지 녹음합니다.')}
-      disabled={blocked || phase === 'processing'}
-      onPressIn={toggle ? undefined : () => void start()}
-      onPressOut={toggle ? undefined : release}
-      onPress={toggle ? () => {
-        if (!current.current) void start();
-        else if (phase === 'preparing') cancel();
-        else release();
-      } : undefined}>
-      {!toggle && recording && <View style={StyleSheet.absoluteFill}>
-        <Svg width="100%" height="100%" viewBox="0 0 104 104" aria-hidden>
-          <Circle cx={52} cy={52} r={48} fill="none" stroke="rgba(133,74,48,0.24)" strokeWidth={4} />
-          <Circle cx={52} cy={52} r={48} fill="none" stroke="#854A30" strokeWidth={4} strokeLinecap="round"
-            strokeDasharray={`${timerCircumference}`} strokeDashoffset={timerCircumference * (1 - seconds / 30)} transform="rotate(-90 52 52)" />
-        </Svg>
-      </View>}
-    </StudyControlButton>
-    {toggle && recording && <View accessibilityRole="progressbar" accessibilityLabel={t('녹음 시간')}
-      aria-valuemin={0} aria-valuemax={30} aria-valuenow={Math.floor(seconds)}
-      style={{ width: '100%', maxWidth: 280, height: 6, borderRadius: 3, backgroundColor: c.border, overflow: 'hidden' }}>
-      <View style={{ height: '100%', width: `${seconds / 30 * 100}%`, borderRadius: 3, backgroundColor: c.accent }} />
-    </View>}
+    <StudyControlButton tone="mic" circular={addingSentence} compact={inControlRow} processing={processing}
+      recordingDurationMs={recording ? recordingLimitMs : undefined}
+      accessibilityLabel={buttonLabel}
+      accessibilityHint={phase === 'idle' ? guideText ?? t(instruction) : undefined}
+      disabled={disabled || suspended || phase === 'preparing' || processing} locked={locked} onPress={toggleRecording} />
   </View>;
 }
 
 const styles = StyleSheet.create({
-  recorder: { alignItems: 'center', gap: 8 },
+  recorder: { alignItems: 'center', maxWidth: 280, gap: 8 },
+  centeredRecorder: { alignSelf: 'center', width: '82%' },
+  rowRecorder: { flex: 1, minWidth: 0 },
   creationRecorder: { paddingVertical: 8 },
-  reviewStatus: { position: 'absolute', bottom: '100%', marginBottom: 4, left: -56, right: -56 },
+  guide: { width: '100%', maxWidth: 290, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 5,
+    borderRadius: 14, borderWidth: 1, borderColor: '#A85A3D', backgroundColor: '#FFF2EA' },
+  guideTail: { position: 'absolute', bottom: -6, left: '50%', marginLeft: -5, width: 10, height: 10,
+    backgroundColor: '#FFF2EA', borderRightWidth: 1, borderBottomWidth: 1, borderColor: '#A85A3D', transform: [{ rotate: '45deg' }] },
+  guideText: { textAlign: 'center', color: '#4F2B1E', fontSize: 14, lineHeight: 21, fontWeight: '600' },
 });

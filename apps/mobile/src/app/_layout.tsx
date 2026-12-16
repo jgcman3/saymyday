@@ -40,7 +40,6 @@ function AppRoutes() {
         <Stack.Screen name="delete-cards" options={{ title: t('문장 삭제'), presentation: 'modal' }} />
         <Stack.Screen name="delete-account" options={{ title: t('계정 탈퇴'), presentation: 'modal' }} />
         <Stack.Screen name="practice" options={{ title: t('문장 연습') }} />
-        <Stack.Screen name="create" options={{ title: t('문장 추가'), presentation: 'modal' }} />
         <Stack.Screen name="first-sentences" options={{ title: t('첫 문장 등록'), presentation: 'fullScreenModal' }} />
         <Stack.Screen name="signup-complete" options={{ title: t('가입을 완료했어요!') }} />
         <Stack.Screen name="card/[id]" options={{ title: t('내 문장 연습') }} />

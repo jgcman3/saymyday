@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, Platform, StyleSheet, View } from 'react-native';
+import { Animated, AppState, Easing, Platform, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { friendCheer, type FriendCheer } from '../../../../packages/contracts';
 import { useAppLanguage } from '../lib/app-language';
+import { useReducedMotion } from '../lib/reduced-motion';
 import { supabase } from '../lib/supabase';
 import { FriendAvatar } from './friend-avatar';
 import { Label, usePalette } from './ui';
@@ -81,15 +82,7 @@ export function useHomeFriendCheer(today: string) {
 
 export function HomeFriendCheerSpace({ frame }: { frame?: CheerFrame }) {
   const [height, setHeight] = useState(0);
-  const [reduceMotion, setReduceMotion] = useState(true);
-  useEffect(() => {
-    let mounted = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
-      if (mounted) setReduceMotion(enabled);
-    }).catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => { mounted = false; subscription.remove(); };
-  }, []);
+  const reduceMotion = useReducedMotion();
 
   return <View pointerEvents="none" style={styles.space} onLayout={event => setHeight(event.nativeEvent.layout.height)}>
     {frame && height >= 52 && <FloatingCheer key={frame.startedAt} frame={frame} travel={reduceMotion ? 0 : Math.min(42, height - 50)} />}
@@ -117,7 +110,7 @@ function FloatingCheer({ frame, travel }: { frame: CheerFrame; travel: number })
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, -travel] });
   const message = t(friendCheer.label);
   return <Animated.View accessible accessibilityLabel={t('{name}님의 응원. {message}', { name: cheer.display_name, message })}
-    style={[styles.bubble, { backgroundColor: c.card, borderColor: c.border, opacity, transform: [{ translateY }] }]}>
+    style={[styles.bubble, { backgroundColor: c.card, opacity, transform: [{ translateY }] }]}>
     <FriendAvatar friend={cheer} size={24} />
     <Label aria-hidden numberOfLines={1} style={styles.name}>{cheer.display_name}</Label>
     <Label aria-hidden style={[styles.label, { color: c.muted }]}>{message} {friendCheer.emoji}</Label>
@@ -127,7 +120,7 @@ function FloatingCheer({ frame, travel }: { frame: CheerFrame; travel: number })
 const styles = StyleSheet.create({
   space: { flexGrow: 1, overflow: 'hidden' },
   bubble: { position: 'absolute', left: 0, bottom: 4, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 6,
-    borderWidth: 1, borderRadius: 22, paddingLeft: 6, paddingRight: 10, paddingVertical: 5 },
+    borderRadius: 22, paddingLeft: 6, paddingRight: 10, paddingVertical: 5 },
   name: { flexShrink: 1, minWidth: 0, fontSize: 13, lineHeight: 20, fontWeight: '700' },
   label: { flexShrink: 0, fontSize: 13, lineHeight: 20 },
 });

@@ -6,6 +6,7 @@ import { reviewCopy } from './copy/review';
 import { accountCopy } from './copy/account';
 import { progressCopy } from './copy/progress';
 import { celebrationCopy } from './copy/celebrations';
+import { chineseCopy } from './copy/chinese';
 
 const copy = { ...onboardingCopy, ...navigationCopy, ...studyCopy, ...reviewCopy, ...accountCopy, ...progressCopy, ...celebrationCopy };
 export type MessageKey = keyof typeof copy;
@@ -14,14 +15,15 @@ const translationIndex = { en: 0, ja: 1, ar: 2 } as const;
 
 export function deviceLanguage(codes: readonly (string | null)[]): SourceLanguage {
   for (const code of codes) {
-    const language = sourceLanguages.find(supported => supported === code?.toLowerCase());
+    const base = code?.split(/[-_]/, 1)[0]?.toLowerCase();
+    const language = sourceLanguages.find(supported => supported === base);
     if (language) return language;
   }
   return 'en';
 }
 
 export function translate(language: SourceLanguage, key: MessageKey, values?: Values): string {
-  const message = language === 'ko' ? key : copy[key][translationIndex[language]];
+  const message = language === 'ko' ? key : language === 'zh' ? chineseCopy[key] : copy[key][translationIndex[language]];
   return values ? message.replace(/\{(\w+)\}/g, (placeholder, name: string) => String(values[name] ?? placeholder)) : message;
 }
 

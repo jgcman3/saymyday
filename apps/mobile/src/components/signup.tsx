@@ -14,7 +14,7 @@ import { ReminderPermissionPreview } from './reminder-permission-preview';
 import { WidgetGuide } from './widget-guide';
 import { Button, Label, Panel, styles, usePalette } from './ui';
 
-const languages = { ko: '한국어', ja: '日本語', en: 'English', ar: 'العربية' };
+const languages = { ko: '한국어', ja: '日本語', en: 'English', ar: 'العربية', zh: '简体中文' };
 const discoveryOptions = [
   { value: 'friend', label: '친구나 지인의 추천' },
   { value: 'search', label: '인터넷 검색' },
@@ -24,7 +24,7 @@ const discoveryOptions = [
   { value: 'other', label: '기타' },
 ] as const;
 const outcomes = [
-  { icon: 'speechBubble', color: '#F2AD8D', title: '바로 써먹는 외국어 문장', detail: '커피 주문도, 친구 안부도 외국어로 말해요.' },
+  { icon: 'speechBubble', color: '#F2AD8D', title: '바로 써먹는 외국어 문장', detail: '우연히 만난 외국인과도 편하게 이야기를 나눠요.' },
   { icon: 'flame', color: '#C3D1AF', title: '매일 한 문장 말하는 습관', detail: '하루를 마무리하며 오늘 쓴 말 한 문장을 떠올려요.' },
   { icon: 'sparkles', color: '#D9C8EA', title: '외국어로 말하는 자신감', detail: '필요한 순간에 먼저 한마디 건넬 수 있어요.' },
 ] as const;
@@ -35,8 +35,8 @@ function Option({ title, selected, onPress, radio = false }: { title: string; se
   const c = usePalette();
   return <Pressable accessibilityRole={radio ? 'radio' : 'button'} accessibilityState={radio ? { checked: !!selected } : undefined}
     onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 49,
-      paddingHorizontal: 14, paddingVertical: 8, borderRadius: 15, borderWidth: 1, borderColor: selected ? c.ink : c.border,
-      backgroundColor: c.card, opacity: pressed ? 0.6 : 1 })}>
+      paddingHorizontal: 14, paddingVertical: 8, borderRadius: 15,
+      backgroundColor: selected ? c.selected : c.card, opacity: pressed ? 0.6 : 1 })}>
     <Label style={{ flex: 1, fontWeight: selected ? '700' : '500' }}>{title}</Label>
     <Icon name={selected ? 'check' : 'chevron'} size={17} color={selected ? c.ink : c.muted} />
   </Pressable>;
@@ -46,7 +46,7 @@ export function Signup({ userId, refresh }: { userId: string; refresh(): Promise
   const c = usePalette();
   const { language, chooseLanguage, t } = useAppLanguage();
   const [nickname, setNickname] = useState('');
-  const [source, setSource] = useState<SourceLanguage>(language);
+  const [source, setSource] = useState<SourceLanguage>();
   const [target, setTarget] = useState<TargetLanguage>();
   const [discovery, setDiscovery] = useState<SignupSource | null>(null);
   const [inviteInput, setInviteInput] = useState('');
@@ -62,7 +62,7 @@ export function Signup({ userId, refresh }: { userId: string; refresh(): Promise
 
   function go(next: Step) { setMessage(''); setStep(next); }
   async function finish(rawInvite: string) {
-    if (busy || !displayName || !target) return;
+    if (busy || !displayName || !source || !target || !discovery) return;
     const inviteCode = friendInviteCode(rawInvite);
     if (rawInvite.trim() && !inviteCode) {
       setMessage(t('받은 초대 코드를 확인해 주세요.'));
@@ -70,7 +70,7 @@ export function Signup({ userId, refresh }: { userId: string; refresh(): Promise
     }
     setBusy(true); setMessage('');
     try {
-      const result = await supabase.rpc('onboard', { p_name: displayName, p_source: source, p_target: target,
+      const result = await supabase.rpc('complete_signup', { p_name: displayName, p_source: source, p_target: target,
         p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, p_signup_source: discovery, p_invite_code: inviteCode });
       if (result.error?.message === 'invalid_friend_name') {
         go('nickname'); setMessage(t('닉네임을 1~24자로 입력해 주세요.'));
@@ -84,12 +84,11 @@ export function Signup({ userId, refresh }: { userId: string; refresh(): Promise
     finally { setBusy(false); }
   }
   async function enableReminders() {
-    setBusy(true); setMessage('');
-    try {
-      if (await requestPracticeReminders(userId, language)) go('widget');
-      else setMessage(t('연습 알림을 받으려면 기기 설정에서 알림을 허용해 주세요.'));
-    } catch { setMessage(t('알림을 설정하지 못했어요.')); }
-    finally { setBusy(false); }
+    setBusy(true);
+    // The system prompt lets users decline without interrupting sign-up.
+    await requestPracticeReminders(userId, language).catch(() => false);
+    setBusy(false);
+    go('widget');
   }
 
   let content: ReactNode;
@@ -133,7 +132,7 @@ export function Signup({ userId, refresh }: { userId: string; refresh(): Promise
             onPress={() => { setDiscovery(value); go('goal'); }} />)}
         </View>
       </>;
-      footer = <><Button title={t('건너뛰기')} onPress={() => { setDiscovery(null); go('goal'); }} />{back}</>;
+      footer = back;
       break;
     case 'goal':
       content = <>
@@ -150,7 +149,7 @@ export function Signup({ userId, refresh }: { userId: string; refresh(): Promise
           </View>)}
         </Panel>
       </>;
-      footer = <><Button title={t('계속하기')} onPress={() => go('reminder')} />{back}</>;
+      footer = <Button title={t('계속하기')} onPress={() => go('reminder')} />;
       break;
     case 'reminder':
       content = <>
@@ -172,14 +171,13 @@ export function Signup({ userId, refresh }: { userId: string; refresh(): Promise
         {!practiceRemindersSupported && <Label style={styles.subtitle}>{t('연습 알림은 모바일 앱에서 설정할 수 있어요.')}</Label>}
         <ReminderPermissionPreview />
       </>;
-      footer = practiceRemindersSupported ? <>
-        <Button title={t('연습 알림 받기')} disabled={busy} onPress={() => void enableReminders()} />
-        <Button title={t('나중에')} secondary disabled={busy} onPress={() => go('widget')} />
-      </> : <><Button title={t('계속하기')} onPress={() => go('widget')} />{back}</>;
+      footer = practiceRemindersSupported
+        ? <Button title={t(busy ? '준비 중…' : '연습 알림 받기')} disabled={busy} onPress={() => void enableReminders()} />
+        : <><Button title={t('계속하기')} onPress={() => go('widget')} />{back}</>;
       break;
     case 'widget':
       content = <WidgetGuide appName={Constants.expoConfig?.name ?? 'SayMyDay'} available={studyWidgetAvailable} />;
-      footer = <><Button title={t('계속하기')} onPress={() => go('invite')} />{back}</>;
+      footer = <Button title={t('계속하기')} onPress={() => go('invite')} />;
       break;
     case 'invite':
       content = <>
@@ -192,11 +190,10 @@ export function Signup({ userId, refresh }: { userId: string; refresh(): Promise
           onSubmitEditing={() => void finish(inviteInput)} style={inputStyle} />
       </>;
       footer = <>
-        <Button title={t(busy ? '준비 중…' : hasInviteInput ? '첫 문장 등록하기' : '건너뛰기')}
+        <Button title={t(busy ? '준비 중…' : hasInviteInput ? '계속하기' : '건너뛰기')}
           disabled={busy} onPress={() => void finish(inviteInput)} />
         {hasInviteInput && <Button title={t('건너뛰기')} secondary disabled={busy}
           onPress={() => { setInviteInput(''); void finish(''); }} />}
-        {back}
       </>;
       break;
   }
