@@ -35,3 +35,12 @@ export function serverConfig(service = serviceConfig()) {
     voice: Deno.env.get('AI_TTS_VOICE') || '',
   };
 }
+
+export function appleSignInConfig(environment: string) {
+  if (environment !== 'production' && environment !== 'development') return null;
+  const teamId = Deno.env.get('APPLE_SIGN_IN_TEAM_ID');
+  const keyId = Deno.env.get('APPLE_SIGN_IN_KEY_ID');
+  const privateKey = Deno.env.get('APPLE_SIGN_IN_PRIVATE_KEY_B64');
+  if (!teamId || !keyId || !privateKey) return null;
+  return { clientId: registry[environment].applicationId, teamId, keyId, privateKey };
+}

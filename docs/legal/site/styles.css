@@ -44,7 +44,7 @@ a {
   text-underline-offset: 0.18em;
 }
 
-a[aria-current="page"] {
+a[aria-current] {
   color: inherit;
   font-weight: 700;
 }
@@ -101,32 +101,15 @@ li + li {
   margin-block-start: 0.65rem;
 }
 
-.table-region {
-  overflow-x: auto;
+footer {
+  margin-block-start: 2rem;
+  border-block-start: 1px solid #e4dcd7;
 }
 
-table {
-  width: 100%;
-  min-width: 36rem;
-  border-collapse: collapse;
-  text-align: start;
+:lang(ko) {
+  word-break: keep-all;
 }
 
-th,
-td {
-  padding: 0.8rem;
-  border: 1px solid #e4dcd7;
-  vertical-align: top;
-  text-align: start;
-}
-
-th {
-  background: #f2e8e1;
-}
-
-.action {
-  display: inline-block;
-  padding: 0.6rem 1rem;
-  border: 1px solid #7e3925;
-  border-radius: 0.4rem;
+nav a, h3 {
+  overflow-wrap: anywhere;
 }

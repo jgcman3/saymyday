@@ -18,10 +18,19 @@ check(!!ref && env.EXPO_PUBLIC_SUPABASE_URL === 'https://' + ref + '.supabase.co
 check(/^sb_publishable_[A-Za-z0-9_-]+$/.test(env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? ''), '앱용 공개 키 형식');
 const url = env.EXPO_PUBLIC_IOS_INSTALL_URL;
 check(!!ascId && !!url && /^https:\/\/apps\.apple\.com\//.test(url) && url.split(/[?#]/)[0].replace(/\/$/, '').endsWith('/id' + ascId), '운영 앱 공유 주소');
-for (const page of ['terms', 'privacy', 'support', 'delete-account']) {
-  const html = read('docs/legal/site/' + page + '/index.html');
-  const blanks = new Set(html.match(/\[[^\]]+\]/g) ?? []);
-  check(!blanks.size && !html.includes('초안'), page + ' 문서의 초안 표시와 미확정 항목 검사');
-  for (const blank of blanks) console.log('    ' + blank);
+const languages = ['ko', 'en', 'ja', 'zh', 'ar'];
+const pathFor = (language, page) => (language === 'ko' ? '/' : '/' + language + '/') + page;
+for (const language of languages) {
+  const failures = [];
+  for (const page of ['', 'terms/', 'privacy/', 'support/', 'delete-account/']) {
+    const path = pathFor(language, page);
+    const html = read('docs/legal/site' + path + 'index.html');
+    if (!html.includes(`<html lang="${language}" dir="${language === 'ar' ? 'rtl' : 'ltr'}">`)
+      || /\[[^\]]+\]|초안|미확정|TODO|TBD|undefined|draft/i.test(html)
+      || !languages.every(other => html.includes(`href="${pathFor(other, page)}"`))
+      || !html.includes('mailto:jgcman3@gmail.com')
+      || (page === 'privacy/' && !html.includes('id="section-2"'))) failures.push(path);
+  }
+  check(!failures.length, language + ' 공개 문서 5종의 언어·연결·연락처·미확정 표시 검사 ' + failures.join(', '));
 }
 console.log('이 검사는 로컬 설정과 문서만 확인합니다. 서비스 연결, 서명, 실제 기기 검증은 docs/ios-release.md를 확인하세요.');

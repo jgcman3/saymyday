@@ -53,6 +53,10 @@ try {
     p_day: offer.data.day, p_target_language: offer.data.targetLanguage, p_ids: [offer.data.expressions[0].id],
   });
   assert.ifError(example.error);
+  assert.ok(offer.data.expressions.every(item => /[가-힣]/u.test(item.usage?.description)));
+  const savedExpression = await two.from('card_variants').select('answer_usage').single();
+  assert.ifError(savedExpression.error);
+  assert.deepEqual(savedExpression.data.answer_usage, offer.data.expressions[0].usage);
   assert.ifError((await two.rpc('advance_starter', { p_step: 0, p_finish: true })).error);
   const starter = await two.from('profiles').select('ai_consent_version,starter_step,onboarding_welcome_pending').single();
   assert.deepEqual(starter.data, { ai_consent_version: null, starter_step: null, onboarding_welcome_pending: true });

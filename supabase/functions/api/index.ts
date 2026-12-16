@@ -1,6 +1,7 @@
 import { speechKey, speechScript } from '../_shared/speech-match.ts';
 import { createClient } from '@supabase/supabase-js';
-import { serverConfig, serviceConfig } from '../_shared/config.ts';
+import { prepareAppleRevocation } from '../_shared/apple-revocation.ts';
+import { appleSignInConfig, serverConfig, serviceConfig } from '../_shared/config.ts';
 import { translate, synthesize, speechAudioKey, transcribe, transcribeReview, judgeSpeech } from '../_shared/provider.ts';
 import { readAudioUpload } from '../_shared/audio-upload.ts';
 import { aiConsentVersion, normalizeExpression, type Preview, type SpeechReview } from '../../../packages/contracts/index.ts';
@@ -29,6 +30,9 @@ Deno.serve(async req => {
 
     if (body?.action === 'delete_account') {
       if (body.confirm !== true) return reply({ error: 'invalid_request' }, 400);
+      const apple = user.identities?.find(identity => identity.provider === 'apple');
+      const revocation = await prepareAppleRevocation(apple?.id, body.appleCode, appleSignInConfig(service.environment));
+      if (revocation.status === 'mismatch') return reply({ error: 'apple_account_mismatch' }, 409);
       const canDelete = await admin.rpc('begin_account_deletion', { p_user: user.id });
       if (canDelete.error) throw new Error('server_unavailable');
       if (!canDelete.data) return reply({ error: 'deletion_waiting_for_audio' }, 409);
@@ -39,9 +43,10 @@ Deno.serve(async req => {
         const removed = await admin.storage.from('card-audio').remove(paths.data);
         if (removed.error) throw new Error('server_unavailable');
       }
+      const appleRevocation = revocation.status === 'ready' ? await revocation.revoke() : revocation.status;
       const deleted = await admin.auth.admin.deleteUser(user.id);
       if (deleted.error && deleted.error.code !== 'user_not_found') throw new Error('server_unavailable');
-      return reply({ deleted: true });
+      return reply({ deleted: true, appleRevocation });
     }
 
     const { data: profile, error: profileError } = await userClient.from('profiles')

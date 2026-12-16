@@ -1,15 +1,22 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(39);
 
 select cmp_ok((select count(*) from public.daily_expressions), '>=', 2000::bigint, 'the initial catalog is loaded');
+select ok(not exists (
+  select from public.daily_expressions e
+  cross join unnest(array['ko','en','ja','zh','ar']) lang
+  where nullif(btrim(public.daily_expression_usage(e.guide_code, lang)->>'description'), '') is null
+), 'every catalog expression has guidance in all five source languages');
+select is((select guide_code from public.daily_expressions where slug = 'lend-a-hand-01-01'),
+  'borrow', 'short loans have a guide about borrowing');
 
 insert into auth.users(id,email) values
  ('11111111-1111-4111-8111-111111111111','expressions-one@test.invalid'),
  ('22222222-2222-4222-8222-222222222222','expressions-two@test.invalid');
 update public.daily_expressions set active = false;
-insert into public.daily_expressions(slug, topic, ko, en, ja, zh, ar)
-select 'fixture-' || n, 'topic-' || n, '연습 ' || n, 'Practice ' || n, '練習 ' || n, '练习 ' || n, 'تدريب ' || n
+insert into public.daily_expressions(slug, topic, ko, en, ja, zh, ar, guide_code)
+select 'fixture-' || n, 'topic-' || n, '연습 ' || n, 'Practice ' || n, '練習 ' || n, '练习 ' || n, 'تدريب ' || n, 'borrow'
 from generate_series(1, 12) n;
 
 select is(
@@ -54,7 +61,10 @@ select ok(not exists (
 ), 'a matched or unrelated private registration cannot supply recommendation text');
 select is((select array_agg(key order by key)
   from jsonb_object_keys(current_setting('test.expression_offer')::jsonb->'expressions'->0) as keys(key)),
-  array['answer','id','source','status'], 'a recommendation contains no information about other learners');
+  array['answer','id','source','status','usage'], 'a recommendation contains no information about other learners');
+select is(current_setting('test.expression_offer')::jsonb#>>'{expressions,0,usage,description}',
+  '잠깐만 쓸 거라고 덧붙여 빌리는 부담을 줄여요.', 'guidance follows source language, not target language');
+select throws_ok($$select * from public.daily_expression_guides$$, '42501', null, 'guide catalog is not publicly readable');
 select throws_ok($$update public.daily_expressions set active = false$$, '42501', null, 'learners cannot edit the catalog');
 select throws_ok($$select public.save_daily_expressions((now() at time zone 'Pacific/Kiritimati')::date,'en',array[-1]::bigint[])$$,
   'P0001', 'daily_expressions_changed', 'a learner can only save an offered expression');
@@ -77,6 +87,8 @@ select is((select registered from public.today_registration_status()), 0, 'the n
 select is((select registered from public.today_learning_status()), 10, 'offered expressions count toward the learning goal');
 select is((select count(*)::int from public.card_variants c join public.phrases p on p.id=c.phrase_id
     where p.source like '연습 %' and c.target_language = 'en' and c.answer like 'Practice %'), 10, 'save ready-to-review cards with the catalog text');
+select is((select count(*)::int from public.card_variants where answer_usage = current_setting('test.expression_offer')::jsonb#>'{expressions,0,usage}'),
+  10, 'all saved cards retain the same guidance as the original offer');
 select lives_ok($$select public.expose_answer((select id from public.card_variants limit 1))$$, 'the same practice APIs accept catalog cards');
 select is((select count(card_id)::int from public.daily_expression_saves), 10, 'saved cards can be linked to shared audio');
 

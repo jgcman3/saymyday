@@ -39,7 +39,8 @@ export default (): ExpoConfig => {
   const localSignupTestAccount = environment === 'local' ? readLocalAccount('signup-test-account.json') : undefined;
   return {
     name: environment === 'production' ? 'SayMyDay' : `SayMyDay (${environment})`,
-    slug: 'saymyday', version: '0.1.0', scheme: target.scheme, orientation: 'portrait', userInterfaceStyle: 'automatic',
+    slug: 'saymyday', version: environment === 'production' ? '1.0' : '0.1.0',
+    scheme: target.scheme, orientation: 'portrait', userInterfaceStyle: 'automatic',
     icon: appIcon,
     ios: {
       bundleIdentifier: target.applicationId,

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>SayMyDay · Privacy Policy</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="alternate" hreflang="ko" href="https://saymyday-legal.pages.dev/privacy/">
+  <link rel="alternate" hreflang="en" href="https://saymyday-legal.pages.dev/en/privacy/">
+  <link rel="alternate" hreflang="ja" href="https://saymyday-legal.pages.dev/ja/privacy/">
+  <link rel="alternate" hreflang="zh" href="https://saymyday-legal.pages.dev/zh/privacy/">
+  <link rel="alternate" hreflang="ar" href="https://saymyday-legal.pages.dev/ar/privacy/">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <a class="brand" href="/en/">SayMyDay</a>
+  <nav aria-label="Information"><a href="/en/terms/">Terms of Service</a> <a aria-current="page" href="/en/privacy/">Privacy Policy</a> <a href="/en/support/">Support</a> <a href="/en/delete-account/">Delete account</a></nav>
+  <nav aria-label="Language"><a lang="ko" hreflang="ko" href="/privacy/">한국어</a> <a lang="en" hreflang="en" href="/en/privacy/" aria-current="true">English</a> <a lang="ja" hreflang="ja" href="/ja/privacy/">日本語</a> <a lang="zh" hreflang="zh" href="/zh/privacy/">简体中文</a> <a lang="ar" hreflang="ar" href="/ar/privacy/">العربية</a></nav>
+</header>
+<main id="main">
+<h1>SayMyDay · Privacy Policy</h1>
+<p class="status">Effective December 16, 2026 (KST)</p>
+<h2 id="section-1">What we use and why</h2>
+<p>We manage signup and accounts using your sign-in provider and ID, email (including Apple relay) and photo URL if supplied, nickname, languages, time zone, referral source and invite code. Login and API activity, IP addresses and errors help secure and troubleshoot the service.</p>
+<p>Recordings, typed and recognized text, translations and notes, synthesized audio, speaking results and mistakes, progress, allowance use and streaks support cards and review scheduling. We record the consent version and grant or withdrawal time to manage AI transfers.</p>
+<p>We use connections, visit dates and cheers for friend features. Friends can see your nickname, photo, learning language, level, title, visit today and cheers. Enabled reminders depend on your time zone and study activity. Review text can appear on the lock screen or widget.</p>
+<h2 id="section-2">Retention and deletion</h2>
+<p>Account, consent, learning and friend records last until account deletion. Sentences, translations, evaluations and synthesized audio last until sentence or account deletion. We process recordings for transcription without keeping original audio files on our learning server. Playback may be cached on your device.</p>
+<p>Delete individual cards or use <strong>Profile → Account → Delete all sentences</strong>. Audio removal is queued and may be delayed by synthesis or errors. Daily totals and achievements without the sentence may remain.</p>
+<p>Translation previews expire after 15 minutes. An hourly job removes expired previews and rate-limit records older than one hour. A job every five minutes removes delivery records including tokens and results more than seven days after queuing.</p>
+<p>We unregister device tokens on opt-out sync, replacement, confirmed invalidation or deletion of the linked session or account. Device setting changes may require reopening the app to sync.</p>
+<p>The operator deletes support email and verification correspondence within six months after closure. Records required by law are kept separately until the legal period ends, then erased.</p>
+<p>Daily backups of our production database and standard API and database logs each have a <strong>7-day</strong> retention period. After you delete a sentence or account, a copy may remain in an existing backup until it expires. Database backups include file metadata but exclude the synthesized audio files themselves. Authentication audit events are handled in Supabase logs without a separate copy in the production database.</p>
+<p>Use <strong>Profile → Account → Delete account</strong>. Completing deletion removes your account, sentences, learning records and friendships.</p>
+<p><a href="/en/delete-account/">Delete account</a></p>
+<h2 id="section-3">Processors and international transfers</h2>
+<p>We use encrypted connections when you use each feature. Company locations, storage regions and processing sites can differ. Possible locations reflect published infrastructure. Routing varies by request.</p>
+<h3>Supabase Pte. Ltd. · <a href="mailto:privacy@supabase.com">privacy@supabase.com</a></h3>
+<p>Based in Singapore. Handles authentication and app data in section 1 at signup, login, storage and retrieval. Production database and file storage are in Seoul, South Korea. Functions normally run near the caller. US infrastructure and support providers may be involved. See section 2 for retention.</p>
+<p>Possible function locations include Australia, Brazil, Canada, France, Germany, India, Ireland, Japan, Singapore, South Korea, Switzerland, United Kingdom, United States.</p>
+<p><a href="https://supabase.com/docs/guides/functions/regional-invocation">Supabase Edge Functions</a> · <a href="https://supabase.com/docs/guides/platform/backups">Backups</a> · <a href="https://supabase.com/docs/guides/observability/logs">API &amp; DB Logs</a> · <a href="https://supabase.com/legal/customer-resources/subprocessor-list">Supabase Subprocessors</a></p>
+<h3>OpenAI OpCo, LLC · <a href="mailto:privacy@openai.com">privacy@openai.com</a></h3>
+<p>Based in the US. With your permission we send audio for transcription, source text for translation, source, answer and transcript for assessment, and answer text for speech synthesis, with the relevant languages. The standard API is not pinned to one country.</p>
+<p>Published API cloud infrastructure locations include Australia, Belgium, Brazil, Canada, Denmark, Finland, France, Germany, India, Indonesia, Ireland, Italy, Japan, Malaysia, Mexico, Netherlands, New Zealand, Norway, Poland, Singapore, South Africa, South Korea, Spain, Sweden, Switzerland, United Arab Emirates, United Kingdom, United States.</p>
+<p>Under standard terms the transcription API retains no abuse logs or application state. Abuse monitoring for translation, assessment and audio generation may retain inputs and outputs up to 30 days, longer if legally required. API data is not used for training by default.</p>
+<p><a href="https://developers.openai.com/api/docs/guides/your-data">OpenAI API</a> · <a href="https://openai.com/policies/sub-processor-list/">OpenAI Subprocessors</a></p>
+<h3><a href="https://expo.dev/contact">Expo (650 Industries, Inc.)</a> · <a href="https://www.apple.com/legal/privacy/contact/">Apple Inc. (APNs)</a></h3>
+<p>US processing for iOS push. Registration and delivery use device tokens and notification content, which may include a sentence and target language. Expo keeps content in memory and queues until forwarding and clears receipts after 24 hours. Expo tokens have no automatic expiry. We request a 30-minute delivery lifetime from Apple. This does not remove notifications already shown.</p>
+<p><a href="https://docs.expo.dev/push-notifications/faq/">Expo Push</a> · <a href="https://expo.dev/privacy/subprocessors">Expo Subprocessors</a> · <a href="https://developer.apple.com/documentation/usernotifications/viewing-the-status-of-push-notifications-using-metrics-and-apns">APNs</a></p>
+<h3>Cloudflare Pages · Gmail · Apple · Google</h3>
+<p>Cloudflare, Inc. handles IP addresses and browser requests for page delivery and security. We receive support mail through Google LLC’s Gmail. Both US providers use global networks. Section 2 covers correspondence. Provider policies govern network and security logs and external sign-in.</p>
+<p><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> · <a href="https://policies.google.com/privacy">Google</a> · <a href="https://www.apple.com/legal/privacy/">Apple</a></p>
+<h2 id="section-4">Transfer grounds and choices</h2>
+<p>In Korea we rely on disclosure under Article 28-8(1)3(a) of the Personal Information Protection Act only for outsourced processing or storage necessary for the requested contract. Transfers requiring separate consent require advance notice of data, countries, recipients, purpose, duration and refusal options and your consent. Declining necessary authentication or storage may prevent use. Contact us to request suspension.</p>
+<p>Decline before the first OpenAI transfer or use <strong>Profile → Account → Withdraw OpenAI permission</strong>. This limits transcription, translation, assessment and answer audio. You can still save daily expressions and review cards. Turn off notifications in device settings to stop reminders there.</p>
+<p><a href="https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1029332483">개인정보 보호법 제28조의8</a></p>
+<h2 id="section-5">Rights and safeguards</h2>
+<p>You or your representative can email us to access, correct, delete, restrict, withdraw consent or object. We verify only what is necessary and reply under applicable law. Membership is for ages 19 and up. You may request deletion of a minor’s data. We limit access by account and serve audio via temporary links to private storage.</p>
+<h2 id="section-6">International transfers and local rights</h2>
+<p><strong>Korea</strong> Sections 3 and 4 explain what is transferred, who receives it and how to decline.</p>
+<p><strong>Japan</strong> Where consent is required, we first explain the destination, its privacy rules and the recipient’s safeguards. Where transfers rely on equivalent safeguards, we check them periodically and you can request details.</p>
+<p><strong>United States</strong> Information may be processed abroad, including in South Korea. Depending on state law, you may request access, deletion or applicable opt-outs of sale, sharing or targeted advertising.</p>
+<p><strong>Saudi Arabia</strong> Transfers are limited to the minimum data necessary for the learning service. Depending on the protection available at the destination, appropriate safeguards such as standard contractual clauses or a legal exception are required. A prior risk assessment is necessary where required by law.</p>
+<p><strong>United Arab Emirates</strong> Where the federal law applies and adequate protection is not established, a permitted ground such as necessity for contract performance or express consent is required.</p>
+<p>Email us below about transfers, safeguards or your rights. You may also contact your local regulator.</p>
+<p><a href="https://www.ppc.go.jp/personalinfo/legal/guidelines_offshore/">PPC</a> · <a href="https://oag.ca.gov/privacy/ccpa">California</a> · <a href="https://www.justice.gov/nsd/data-security">DOJ</a> · <a href="https://dgp.sdaia.gov.sa/">SDAIA</a> · <a href="https://u.ae/en/about-the-uae/digital-uae/data/data-protection-laws">UAE</a></p>
+<h2 id="section-7">Future ads and subscriptions</h2>
+<p>Before processing advertising identifiers or subscription transactions, we will disclose the data, providers, purposes, retention, transfers and choices and obtain required permissions.</p>
+<h2 id="section-8">Changes</h2>
+<p>We announce changes and effective dates in the app or here.</p>
+<footer><p>Operator and privacy contact GYOUNGCHUL JUNG (SayMyDay)<br><bdi><a href="mailto:jgcman3@gmail.com">jgcman3@gmail.com</a></bdi></p></footer>
+</main>
+</body>
+</html>

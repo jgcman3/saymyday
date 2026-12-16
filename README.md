@@ -64,7 +64,7 @@ npm run test:integration  # functions:serve를 먼저 실행
 
 ### 오늘의 표현 관리
 
-초기 목록 2,002개는 DB 마이그레이션으로 적재한다. 이후에는 Supabase Table Editor의 `public.daily_expressions`에서 행을 추가한다. `slug`에 고유한 소문자 영문·숫자·하이픈 키를 지정하고, `topic`과 `ko`, `en`, `ja`, `zh`, `ar`를 모두 채운다. `active`를 켠 행이 다음 추천부터 사용된다.
+초기 목록 2,002개는 DB 마이그레이션으로 적재한다. 이후에는 Supabase Table Editor의 `public.daily_expressions`에서 행을 추가한다. `slug`에 고유한 소문자 영문·숫자·하이픈 키를 지정하고, `topic`과 `ko`, `en`, `ja`, `zh`, `ar`를 모두 채운다. `guide_code`에 상황에 맞는 `public.daily_expression_guides.code`를 지정한다. 새 설명이 필요하면 해당 테이블에 다섯 언어의 설명을 먼저 추가한다. 사용자는 정답을 열 때 자신의 사용 언어로 설명을 보고, 저장한 문장에는 그때의 설명이 남는다. `active`를 켠 행이 다음 추천부터 사용된다.
 
 추천을 중단할 때는 해당 행의 `active`를 끈다. 의미가 달라지는 새 표현에는 새 `slug`를 사용한다. `public.daily_expression_audio`의 `play_requests`에서 합성 파일별 정답 듣기 요청 수를 확인할 수 있다.
 

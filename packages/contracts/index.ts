@@ -38,7 +38,7 @@ export type TodayLearningProgress = { day: string; registered: number; home_revi
 export type DailyExpressionOffer = {
   day: string;
   targetLanguage: TargetLanguage;
-  expressions: { id: number; source: string; answer: string; status: 'available' | 'saved' | 'removed' }[];
+  expressions: { id: number; source: string; answer: string; usage?: ExpressionUsage | null; status: 'available' | 'saved' | 'removed' }[];
 };
 export type RegistrationQuota = {
   day: string;

@@ -13,7 +13,7 @@
 
 서버의 환경변수 읽기는 `supabase/functions/_shared/config.ts`에 모은다. 서버 키를 앱·EAS 앱 변수·소스코드·로그에 복사하지 않는다. Supabase가 주입하는 서비스 키는 별도로 수동 복제하지 않는다. 공급자가 늘어나면 이 설정 모듈과 각 프로젝트 Secrets에 추가한다. AI 공급자 계정에서도 개발용·운영용 키와 사용량을 분리한다.
 
-개발 프로젝트의 projectRef는 `config/environments.json`에 등록했다. 운영 프로젝트를 생성할 때 별도의 projectRef를 등록하고, 각 Project URL을 해당 EAS 환경에 설정한다. 빌드 시 registry와 URL이 다르거나 두 환경의 projectRef가 같으면 거부한다. 개발 앱과 운영 앱은 다른 bundle ID/package/scheme으로 같은 기기에 설치한다. 운영 서버는 fixture AI를 거부한다.
+개발과 운영 프로젝트의 projectRef는 `config/environments.json`에 각각 등록했다. 각 프로젝트의 URL과 공개 키는 해당 EAS 환경에 설정한다. 빌드 시 registry와 URL이 다르거나 두 환경의 projectRef가 같으면 거부한다. 개발 앱과 운영 앱은 다른 bundle ID/package/scheme으로 같은 기기에 설치한다. 운영 서버는 fixture AI를 거부한다.
 
 마이의 **앱 공유하기**에는 해당 EAS 환경의 `EXPO_PUBLIC_IOS_INSTALL_URL` 또는 `EXPO_PUBLIC_ANDROID_INSTALL_URL`을 사용한다. iOS 베타에는 TestFlight 공개 초대 주소, 정식 버전에는 App Store 주소를 설정한다. Android에는 Google Play 앱 주소를 설정한다. 해당 주소가 있는 기기에서 공유 메뉴가 표시된다.
 
@@ -57,7 +57,7 @@ cd apps/mobile
 npx --yes eas-cli@latest env:exec development 'APP_ENV=development npx --yes eas-cli@latest build --platform ios --profile beta'
 ```
 
-서버 Secrets에는 `APP_ENV`, `AI_PROVIDER`, `AI_API_KEY`, `AI_TRANSLATION_MODEL`, `AI_TTS_MODEL`, `AI_TTS_VOICE`를 설정한다. `AI_PROVIDER=fixture`는 `APP_ENV=local`에서만 허용한다.
+서버 Secrets에는 `APP_ENV`, `AI_PROVIDER`, `AI_API_KEY`, `AI_TRANSLATION_MODEL`, `AI_SPEECH_MODEL`, `AI_TRANSCRIPTION_MODEL`, `AI_TTS_MODEL`, `AI_TTS_VOICE`를 설정한다. `AI_PROVIDER=fixture`는 `APP_ENV=local`에서만 허용한다.
 
 운영 배포는 자동 실행하지 않는다. 먼저 개발 프로젝트에 migration·함수를 적용하고 통합 테스트 후 동일 Git revision을 운영에 승격한다. CI는 현재 로컬 테스트만 실행한다. 추후 배포 워크플로를 추가할 때 GitHub protected environment에서 승인하고, 각 작업은 명시적 `--project-ref`를 사용한다. Supabase 관리 토큰은 CI 배포 인증용이며 런타임 API 키와 분리한다. 운영 SQL을 로컬/개발로 복사해 테스트하지 않는다.
 
@@ -78,8 +78,14 @@ iOS에서 Apple 공식 버튼을 누르면 시스템 인증 창이 열린다. �
 
 1. [Apple Developer → Identifiers](https://developer.apple.com/account/resources/identifiers/list)에서 해당 앱의 Sign in with Apple 기능을 켜고, 이 권한이 포함된 프로비저닝 프로파일로 빌드한다. 위젯의 번들 ID는 등록하지 않는다.
 2. 각 Supabase 프로젝트의 Authentication → Sign In / Providers → Apple에서 위 값을 저장한다. [Supabase Apple 로그인](https://supabase.com/docs/guides/auth/social-sign-in/auth-apple)에서 설명하는 네이티브 전용 인증에는 웹용 Services ID, Return URL, OAuth 시크릿 발급 및 갱신이 필요 없다.
-3. 운영 프로젝트를 만들면 `config/environments.json`의 `production.projectRef`에 Reference ID를 넣고 EAS production에 해당 프로젝트 URL과 공개 키를 등록한다.
+3. 운영 빌드 전 `config/environments.json`의 `production.projectRef`와 EAS production의 URL, 공개 키가 같은 운영 프로젝트를 가리키는지 확인한다.
 4. [Expo Apple 인증](https://docs.expo.dev/versions/v58.0.0/sdk/apple-authentication/) 모듈을 포함한 새 iOS 빌드를 설치한다. Expo Go에서는 앱 전용 번들 ID를 사용할 수 없어 테스트 계정 흐름을 유지한다. 실제 iPhone에서 취소, 이메일 가리기, 첫 로그인과 닉네임 등록, 로그아웃 후 재로그인, 앱 재실행 후 세션 유지를 확인한다.
+
+### Apple 로그인 계정의 탈퇴
+
+최종 삭제를 확인하면 Apple 계정에 한해 iOS에서 일회용 인증 코드를 새로 받는다. 인증 창을 취소하면 탈퇴를 중단한다. API는 서버의 번들 ID로 코드와 토큰을 교환하고 서명, 발급자, 대상, 만료와 연결된 Apple 사용자를 확인한다. 다른 Apple 계정이면 삭제를 중단한다. 인증 코드와 토큰을 DB에 보관하지 않는다. [Apple 토큰 취소 지침](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)에 따라 토큰을 얻지 못하면 자체 계정을 삭제하고 기기에서 연결을 해제하는 방법을 안내한다.
+
+운영 Supabase Edge Functions의 Secrets에 `APPLE_SIGN_IN_TEAM_ID`, `APPLE_SIGN_IN_KEY_ID`, `APPLE_SIGN_IN_PRIVATE_KEY_B64`를 설정한다. 마지막 값은 해당 기본 App ID 전용 Sign in with Apple 키 파일 전체를 Base64로 인코딩한 값이다. 클라이언트 환경변수, 저장소 및 로그에 남기지 않는다. 개발에서 자동 해제까지 테스트하려면 개발 App ID의 별도 키를 쓴다.
 
 ## 학습 알림
 

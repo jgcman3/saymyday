@@ -6,6 +6,7 @@ import { useAppLanguage } from '../lib/app-language';
 import { useApp } from '../lib/state';
 import { supabase } from '../lib/supabase';
 import { Icon } from './icon';
+import { AnswerUsage } from './sentence-answer';
 import { fitSentenceFontSize, Label, Panel, sentenceTypography, usePalette } from './ui';
 
 type Expression = DailyExpressionOffer['expressions'][number];
@@ -85,7 +86,8 @@ export function useDailyExpressions(expanded: boolean, onSaved: () => void) {
     setMessage(undefined);
   }
 
-  const openHeight = 122 + Math.ceil(Math.max(0, fontScale - 1) * 56);
+  // Reserve two lines for guidance so flipping or cycling never moves the review card.
+  const openHeight = 166 + Math.ceil(Math.max(0, fontScale - 1) * 94);
   const details = expanded && <Panel style={{ ...layout.panel, height: openHeight }}>
     {offer === undefined ? <ActivityIndicator style={layout.centered} accessibilityLabel={t('불러오는 중')} color={tone.muted} />
       : !offer ? <View style={layout.centered}>
@@ -114,19 +116,20 @@ function ExpressionBody({ expression, flipped, fontScale, note, busy, saving, on
   const tone = c.home.daily;
   const [slot, setSlot] = useState({ width: 0, height: 0 });
   const visibleText = note ?? (flipped ? expression.answer : expression.source);
+  const usage = flipped && !note ? expression.usage : null;
   const flipLabel = t(flipped ? '원문 보기' : '정답 보기');
   const saved = expression.status === 'saved';
   const removed = expression.status === 'removed';
 
   return <View style={layout.body}>
-    <Pressable accessibilityRole="button" accessibilityLabel={`${visibleText}, ${flipLabel}`} onPress={onFlip}
+    <Pressable accessibilityRole="button" accessibilityLabel={[visibleText, usage?.tone, usage?.description, flipLabel].filter(Boolean).join(', ')} onPress={onFlip}
       style={({ pressed }) => [layout.flip, { opacity: pressed ? 0.65 : 1 }]}>
       <View style={layout.sentenceSlot} onLayout={({ nativeEvent: { layout: { width, height } } }) => {
         setSlot(previous => previous.width === width && previous.height === height ? previous : { width, height });
       }}>
         {slot.height > 0 && slot.width > 0 && <FittedExpression
-          key={`${slot.width}:${slot.height}:${fontScale}:${visibleText}`}
-          text={visibleText} height={slot.height} isNote={!!note} />}
+          key={`${expression.id}:${flipped}:${slot.width}:${slot.height}:${fontScale}:${visibleText}`}
+          text={visibleText} height={slot.height} isNote={!!note} usage={usage} />}
       </View>
       <View style={[layout.footer, !removed && layout.withSave]}>
         <Label style={[layout.actionLabel, { color: tone.muted }]}>{flipLabel}</Label>
@@ -144,7 +147,7 @@ function ExpressionBody({ expression, flipped, fontScale, note, busy, saving, on
   </View>;
 }
 
-function FittedExpression({ text, height, isNote }: { text: string; height: number; isNote: boolean }) {
+function FittedExpression({ text, height, isNote, usage }: { text: string; height: number; isNote: boolean; usage: Expression['usage'] }) {
   const { home: { daily: tone } } = usePalette();
   const [fontSize, setFontSize] = useState(expressionFontSize);
   const [scrollable, setScrollable] = useState(false);
@@ -169,6 +172,7 @@ function FittedExpression({ text, height, isNote }: { text: string; height: numb
     <View collapsable={false} ref={content} onLayout={event => fit(event.nativeEvent.layout.height)}>
       <Label accessibilityLiveRegion={isNote ? 'polite' : undefined}
         style={[layout.expression, { color: isNote ? tone.muted : tone.ink, fontSize, lineHeight: Math.round(fontSize * 1.4) }]}>{text}</Label>
+      {usage && <AnswerUsage usage={usage} compact />}
     </View>
   </ScrollView>;
 }

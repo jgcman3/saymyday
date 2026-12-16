@@ -7,6 +7,7 @@
     "production": { "autoIncrement": true, "environment": "production", "env": { "APP_ENV": "production" } }
   },
   "submit": {
-    "beta": { "ios": { "ascAppId": "6845925284", "groups": ["개발자그룹"] } }
+    "beta": { "ios": { "ascAppId": "6845925284", "groups": ["개발자그룹"] } },
+    "production": { "ios": { "ascAppId": "6848138192" } }
   }
 }

@@ -6,19 +6,21 @@ import { useAppLanguage } from '../lib/app-language';
 import { Label, usePalette } from './ui';
 
 const documents = [
-  { title: '서비스 이용약관', url: 'https://saymyday-legal.pages.dev/terms/' },
-  { title: '개인정보 처리방침', url: 'https://saymyday-legal.pages.dev/privacy/' },
+  { title: '서비스 이용약관', path: 'terms' },
+  { title: '개인정보 처리방침', path: 'privacy' },
 ] as const;
 
 export function LegalLinks() {
-  const { t } = useAppLanguage();
+  const { t, language } = useAppLanguage();
+  const base = `https://saymyday-legal.pages.dev${language === 'ko' ? '' : '/' + language}` as const;
   const c = usePalette();
   const [failed, setFailed] = useState(false);
 
   return <View>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 12 }}>
-      {documents.map(({ title, url }) => (
-        <Link key={title} href={url} target="_blank" rel="noopener noreferrer" accessibilityRole="link"
+      {documents.map(({ title, path }) => {
+        const url = `${base}/${path}/` as const;
+        return <Link key={title} href={url} target="_blank" rel="noopener noreferrer" accessibilityRole="link"
           style={{ minHeight: 44, maxWidth: '100%', paddingHorizontal: 6, paddingVertical: 13,
             fontSize: 13, lineHeight: 18, color: c.muted, textDecorationLine: 'underline', textAlign: 'center' }}
           onPress={event => {
@@ -28,8 +30,8 @@ export function LegalLinks() {
             void openBrowserAsync(url).catch(() => setFailed(true));
           }}>
           {t(title)}
-        </Link>
-      ))}
+        </Link>;
+      })}
     </View>
     {failed && <Label accessibilityRole="alert" style={{ fontSize: 13, textAlign: 'center', color: c.muted }}>
       {t('연결을 확인하고 다시 눌러 주세요.')}

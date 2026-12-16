@@ -18,7 +18,7 @@
     "functions:serve": "supabase functions serve --env-file supabase/.env.local",
     "lint": "npm run lint --workspace @saymyday/mobile",
     "test:integration": "node scripts/test-integration.mjs",
-    "check:edge": "deno check --config supabase/functions/api/deno.json supabase/functions/api/index.ts && deno test --allow-env supabase/functions/_shared/config_test.ts"
+    "check:edge": "deno check --config supabase/functions/api/deno.json supabase/functions/api/index.ts && deno test --config supabase/functions/api/deno.json --allow-env supabase/functions/_shared/*_test.ts"
   },
   "devDependencies": {
     "@vitest/coverage-v8": "5.1.2",
