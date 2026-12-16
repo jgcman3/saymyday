@@ -2,10 +2,13 @@ import { addDays } from './index';
 
 export const dailyRegistrationGoal = 5;
 
-export function dailyLearningProgress(registered: number, homeReviewed: boolean) {
+export function dailyLearningProgress(registered: number, review: { completed: number; total: number }) {
   const registeredTowardGoal = Math.min(registered, dailyRegistrationGoal);
-  const units = registeredTowardGoal / dailyRegistrationGoal + Number(homeReviewed);
-  return { registeredTowardGoal, percentage: Math.round(units * 50) };
+  const done = registeredTowardGoal + review.completed;
+  const total = dailyRegistrationGoal + review.total;
+  // Rounding must not show completion while there are still tasks left.
+  const percentage = done === total ? 100 : Math.min(99, Math.round(done * 100 / total));
+  return { registeredTowardGoal, review, percentage };
 }
 
 const namedLevels = [

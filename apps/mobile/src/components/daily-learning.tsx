@@ -1,7 +1,6 @@
-import { useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
-import type { ActiveFriend, TodayLearningProgress } from '../../../../packages/contracts';
+import type { ActiveFriend } from '../../../../packages/contracts';
 import { dailyLearningProgress, dailyRegistrationGoal } from '../../../../packages/domain/progress';
 import { useAppLanguage } from '../lib/app-language';
 import { practiceReminderOptedIn, practiceRemindersSupported, requestPracticeReminders, syncPracticeReminders } from '../lib/practice-reminder';
@@ -10,38 +9,24 @@ import { FriendAvatar } from './friend-avatar';
 import { Icon } from './icon';
 import { Label, Panel, usePalette } from './ui';
 
-export function DailyLearning({ progress, homeReviewed, friends, onOpenFriends }: {
-  progress?: TodayLearningProgress | 'unavailable'; homeReviewed: boolean; friends: ActiveFriend[];
+export function DailyLearning({ completion, unavailable, friends, onOpenFriends }: {
+  completion?: ReturnType<typeof dailyLearningProgress>; unavailable: boolean; friends: ActiveFriend[];
   onOpenFriends(): void;
 }) {
   const { home: { daily: tone } } = usePalette();
   const { t } = useAppLanguage();
-  const navigation = useNavigation();
-  const [expanded, setExpanded] = useState(false);
-  useEffect(() => navigation.addListener('blur', () => setExpanded(false)), [navigation]);
-  const completion = progress && progress !== 'unavailable' ? dailyLearningProgress(progress.registered, homeReviewed) : undefined;
   const friendCount = friends[0]?.active_total ?? 0;
-  return <Panel style={{ ...learning.panel, ...(expanded ? learning.openPanel : undefined), backgroundColor: tone.surface }}>
-    <Pressable accessibilityRole="button" aria-expanded={expanded} hitSlop={7} onPress={() => setExpanded(value => !value)}
-      style={({ pressed }) => [learning.summary, { opacity: pressed ? 0.65 : 1 }]}>
-      <Label style={[learning.heading, { color: tone.ink }]}>{t('오늘의 학습')}</Label>
-      {completion && <Label style={[learning.percentage, { color: tone.ink }]}>{completion.percentage}%</Label>}
-      <View style={{ transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }}>
-        <Icon name="chevron" size={13} color={tone.muted} />
-      </View>
-    </Pressable>
-    {expanded && <>
-      {completion ? <LearningGoals completion={completion} homeReviewed={homeReviewed} />
-        : <Label style={[learning.caption, { color: tone.muted }]}>{t(progress === 'unavailable' ? '불러오지 못했어요' : '불러오는 중')}</Label>}
-      {(friendCount > 0 || practiceRemindersSupported) && <View style={learning.actions}>
-        {friendCount > 0 && <Pressable accessibilityRole="button" hitSlop={5}
-          accessibilityLabel={`${t('오늘 활동한 친구 {count}명', { count: friendCount })}, ${t('친구 목록 보기')}`}
-          onPress={onOpenFriends} style={({ pressed }) => [learning.friendLink, { opacity: pressed ? 0.65 : 1 }]}>
-          <FriendPreview friends={friends} total={friendCount} />
-        </Pressable>}
-        {practiceRemindersSupported && <LearningReminderAction />}
-      </View>}
-    </>}
+  return <Panel style={learning.panel}>
+    {completion ? <LearningGoals completion={completion} />
+      : <Label style={[learning.caption, { color: tone.muted }]}>{t(unavailable ? '불러오지 못했어요' : '불러오는 중')}</Label>}
+    {(friendCount > 0 || practiceRemindersSupported) && <View style={learning.actions}>
+      {friendCount > 0 && <Pressable accessibilityRole="button" hitSlop={5}
+        accessibilityLabel={`${t('오늘 활동한 친구 {count}명', { count: friendCount })}, ${t('친구 목록 보기')}`}
+        onPress={onOpenFriends} style={({ pressed }) => [learning.friendLink, { opacity: pressed ? 0.65 : 1 }]}>
+        <FriendPreview friends={friends} total={friendCount} />
+      </Pressable>}
+      {practiceRemindersSupported && <LearningReminderAction />}
+    </View>}
   </Panel>;
 }
 
@@ -78,27 +63,18 @@ function LearningReminderAction() {
   </Pressable>;
 }
 
-function LearningGoals({ completion, homeReviewed }: {
-  completion: ReturnType<typeof dailyLearningProgress>; homeReviewed: boolean;
-}) {
-  const { background, home: { daily: tone, learningProgress } } = usePalette();
+function LearningGoals({ completion }: { completion: ReturnType<typeof dailyLearningProgress> }) {
+  const { home: { daily: tone } } = usePalette();
   const { t } = useAppLanguage();
-  const { registeredTowardGoal, percentage } = completion;
-  return <View style={learning.goals}>
-    <View accessibilityRole="progressbar" accessibilityLabel={t('오늘의 학습 진행률')}
-      aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}
-      style={[learning.progress, { backgroundColor: learningProgress.track }]}>
-      <View style={[learning.progressFill, { width: `${percentage}%`, backgroundColor: learningProgress.fill }]} />
+  const { registeredTowardGoal, review } = completion;
+  return <View style={learning.metrics}>
+    <View style={learning.metric}>
+      <Label style={[learning.metricLabel, { color: tone.muted }]}>{t('오늘의 문장')}</Label>
+      <Label style={[learning.metricValue, { color: tone.ink }]}>{review.completed}/{review.total}</Label>
     </View>
-    <View style={learning.metrics}>
-      <View style={learning.metric}>
-        <Label style={[learning.metricLabel, { color: tone.muted }]}>{t('문장 등록')}</Label>
-        <Label style={[learning.metricValue, { color: tone.ink }]}>{registeredTowardGoal}/{dailyRegistrationGoal}</Label>
-      </View>
-      <View style={learning.metric}>
-        <Label style={[learning.metricLabel, { color: tone.muted }]}>{t('복습 상태')}</Label>
-        <Label style={[learning.status, { backgroundColor: background, color: tone.ink }]}>{t(homeReviewed ? '완료' : '미완료')}</Label>
-      </View>
+    <View style={learning.metric}>
+      <Label style={[learning.metricLabel, { color: tone.muted }]}>{t('문장 등록')}</Label>
+      <Label style={[learning.metricValue, { color: tone.ink }]}>{registeredTowardGoal}/{dailyRegistrationGoal}</Label>
     </View>
   </View>;
 }
@@ -116,21 +92,13 @@ function FriendPreview({ friends, total }: { friends: ActiveFriend[]; total: num
 }
 
 const learning = StyleSheet.create({
-  panel: { minHeight: 48, justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 13, gap: 8, borderRadius: 18 },
-  openPanel: { minHeight: 174, justifyContent: 'flex-start', paddingTop: 12, paddingBottom: 10 },
-  summary: { minHeight: 30, marginHorizontal: -2, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  heading: { flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: '700', lineHeight: 19, letterSpacing: -0.35 },
-  percentage: { fontSize: 12, fontWeight: '700', lineHeight: 18, fontVariant: ['tabular-nums'] },
-  caption: { fontSize: 12, lineHeight: 18 },
-  goals: { gap: 8 },
-  progress: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: 3 },
-  metrics: { gap: 10, paddingTop: 12 },
-  metric: { minHeight: 22, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  metricLabel: { flex: 1, minWidth: 0, fontSize: 12, lineHeight: 17, fontWeight: '500' },
-  metricValue: { fontSize: 12, lineHeight: 17, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  status: { flexShrink: 1, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 10, fontSize: 11, lineHeight: 16, fontWeight: '600' },
-  actions: { marginTop: 'auto', flexDirection: 'row', alignItems: 'center', gap: 4 },
+  panel: { paddingHorizontal: 19, paddingVertical: 15, gap: 0, borderRadius: 17 },
+  caption: { fontSize: 13, lineHeight: 19 },
+  metrics: { gap: 6 },
+  metric: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  metricLabel: { flex: 1, minWidth: 0, fontSize: 14, lineHeight: 22, fontWeight: '500' },
+  metricValue: { fontSize: 15, lineHeight: 22, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   friendLink: { minHeight: 34, flexDirection: 'row', alignItems: 'center' },
   reminderButton: { width: 30, minHeight: 34, marginLeft: 'auto', alignItems: 'center', justifyContent: 'center' },
   avatarPreview: { flexDirection: 'row', alignItems: 'center', gap: 3 },

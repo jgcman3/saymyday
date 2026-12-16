@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentRef } from 'react';
-import { Image, Pressable, ScrollView, View, type PointerEvent } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, View, type PointerEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnswerToggle, SentenceAnswer } from './sentence-answer';
 import { BrandMark } from './launch-screen';
@@ -55,6 +55,10 @@ export function LearningGuide({ actionLabel, closeLabel, onAction }: { actionLab
   const lastPage = index === pages.length - 1;
   const footerLabel = lastPage ? actionLabel : closeLabel;
   const imageWidth = width - pageInset * 2;
+  // React Native Web doesn't implement adjustsFontSizeToFit.
+  const firstTitleSize = Platform.OS === 'web'
+    ? Math.min(29, imageWidth / ({ ko: 13, en: 18, ja: 16, ar: 12, zh: 12 }[language]))
+    : 29;
 
   function goToPage(page: number) {
     if (page < 0 || page >= pages.length || page === index) return;
@@ -79,11 +83,12 @@ export function LearningGuide({ actionLabel, closeLabel, onAction }: { actionLab
   function cancelMouseDrag() { mouseStart.current = null; }
 
   return <View style={{ flex: 1, backgroundColor: c.background }}>
-    <View style={{ flex: 1, width: '100%', maxWidth: 528, alignSelf: 'center', paddingHorizontal: 24,
+    <View style={{ flex: 1, width: '100%', maxWidth: 528, alignSelf: 'center', paddingHorizontal: 20,
       paddingTop: Math.max(16, insets.top + 8), paddingBottom: Math.max(24, insets.bottom + 8), gap: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}>
-        <BrandMark size={36} />
-        <Label style={{ fontSize: 16, fontWeight: '700' }}>SayMyDay</Label>
+        <BrandMark size={32} />
+        <Label accessibilityRole="header" style={{ flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '700' }}>{t('학습 가이드')}</Label>
+        <Label style={{ color: c.muted, fontSize: 13 }}>{index + 1} / {pages.length}</Label>
       </View>
 
       <ScrollView ref={pager} accessibilityLabel={t('가이드 페이지')} horizontal pagingEnabled style={{ marginHorizontal: -pageInset }}
@@ -101,13 +106,17 @@ export function LearningGuide({ actionLabel, closeLabel, onAction }: { actionLab
           return <View key={page.title} style={{ width }} aria-hidden={!active} accessibilityElementsHidden={!active}
             importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
             <ScrollView nestedScrollEnabled contentContainerStyle={{ flexGrow: 1,
-              paddingHorizontal: pageInset, paddingVertical: 8, gap: 18 }}>
+              paddingHorizontal: pageInset, paddingTop: 16, paddingBottom: 10, gap: 24 }}>
               <View onPointerDown={startMouseDrag} onPointerUp={endMouseDrag} onPointerLeave={cancelMouseDrag} onPointerCancel={cancelMouseDrag}>
                 <Image accessible={false} source={page.image} style={{ width: imageWidth, height: imageWidth * 0.75, borderRadius: 24 }} resizeMode="cover" />
               </View>
               <View style={{ gap: 8 }}>
-                <Label accessibilityRole="header" style={styles.title}>{t(page.title)}</Label>
-                <Label style={{ fontSize: 15, color: c.muted }}>{t(page.detail)}</Label>
+                <Label accessibilityRole="header" lineBreakStrategyIOS="hangul-word"
+                  numberOfLines={position === 0 ? 1 : undefined} adjustsFontSizeToFit={position === 0}
+                  style={[styles.title, { fontSize: position === 0 ? firstTitleSize : 29, lineHeight: 39 }]}>
+                  {t(page.title)}
+                </Label>
+                <Label style={{ fontSize: 16, lineHeight: 26, color: c.muted }} lineBreakStrategyIOS="hangul-word">{t(page.detail)}</Label>
               </View>
               {'example' in page && <View style={[styles.panel, { backgroundColor: c.card, padding: 14, gap: 4 }]}>
                 <Label style={{ fontSize: 18, fontWeight: '600' }}>{exampleSource}</Label>

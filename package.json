@@ -10,6 +10,7 @@
     "dev": "npm run start --workspace @saymyday/mobile",
     "web": "npm run web --workspace @saymyday/mobile",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit -p apps/mobile/tsconfig.json",
     "db:start": "supabase start",
     "db:reset": "supabase db reset",
@@ -20,6 +21,7 @@
     "check:edge": "deno check --config supabase/functions/api/deno.json supabase/functions/api/index.ts && deno test --allow-env supabase/functions/_shared/config_test.ts"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "5.1.2",
     "deno": "^2.9.6",
     "supabase": "3.5.0",
     "typescript": "~6.0.3",

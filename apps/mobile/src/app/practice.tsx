@@ -36,6 +36,6 @@ function Session({ group }: { group: PracticeGroup }) {
     </Screen>;
   return <View style={{ flex: 1, backgroundColor: c.background }}>
     <PracticeCard key={id} id={id} mode="practice" onExit={returnToCards} header={<Label style={{ fontSize: 14, color: c.muted }}>{t(groupNames[group])} · {t('{count}문장 연습', { count: session.cardPosition?.total ?? 0 })}</Label>}
-      onPrevious={session.previousCard} onComplete={session.assess} />
+      position={session.cardPosition} onPrevious={session.previousCard} onComplete={session.assess} />
   </View>;
 }

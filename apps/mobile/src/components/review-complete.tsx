@@ -40,8 +40,10 @@ export function ReviewComplete({ title, ordinal, header, footer, topPadding, onB
   ];
   if (onRestart) actions.unshift({ title: t('다시 연습'), label: t('문장을 처음부터 다시 연습하기'), icon: 'retry', onPress: onRestart });
   if (onPrevious) actions.unshift({ title: t('이전 문장'), label: t('이전 문장 다시 연습'), icon: 'back', onPress: onPrevious });
-  const summary = <View style={{ alignItems: 'center', gap: 24, paddingTop: 40, paddingBottom: noteOpen ? 12 : 40 }}>
-    <Label accessibilityRole="header" style={{ fontSize: 22, lineHeight: 30, fontWeight: '600', textAlign: 'center' }}>{title}</Label>
+  const summary = <View style={{ alignItems: 'center', gap: 14, paddingTop: 12, paddingBottom: noteOpen ? 8 : 24 }}>
+    <View style={{ backgroundColor: c.selected, paddingVertical: 12, paddingHorizontal: 22, borderRadius: 26 }}>
+      <Label accessibilityRole="header" style={{ fontSize: 20, lineHeight: 28, fontWeight: '700', textAlign: 'center' }}>{title}</Label>
+    </View>
     {ordinal !== undefined && <Label style={{ fontSize: 14, color: c.muted }}>{ordinal === null ? t('이번 복습') : t('오늘 {count}번째 복습', { count: ordinal })}</Label>}
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 20, width: '100%' }}>
       {[
@@ -89,9 +91,9 @@ export function ReviewComplete({ title, ordinal, header, footer, topPadding, onB
         const status = accepted
           ? t(speech?.acceptedWord ? '발음 보정 후 정답' : '다른 표현도 정답')
           : t(speech ? '틀린 문장' : '다시 연습할 문장');
-        return <Panel style={{ padding: 18, gap: 12, borderRadius: 18, backgroundColor: tone.background }}>
+        return <Panel style={{ padding: 18, gap: 12, borderRadius: 18, backgroundColor: c.card }}>
           <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6,
-            paddingHorizontal: 10, paddingVertical: 4, borderRadius: 16, backgroundColor: `${tone.ink}17` }}>
+            paddingHorizontal: 10, paddingVertical: 4, borderRadius: 16, backgroundColor: tone.background }}>
             <Icon name={accepted ? 'check' : 'cross'} size={16} color={tone.ink} />
             <Label style={{ flexShrink: 1, fontSize: 13, lineHeight: 20, fontWeight: '700', color: tone.ink }}>{status}</Label>
           </View>

@@ -1,6 +1,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(46);
+select plan(49);
+select ok(to_regprocedure('public.accept_friend_invite(uuid,text)') is null, 'no legacy overload can reward existing accounts');
+select ok(to_regprocedure('public.prepare_friend_invite(text)') is null, 'no unused nickname parameter');
+select ok(not has_function_privilege('anon', 'public.prepare_friend_invite()', 'execute'), 'anonymous users cannot generate a code');
 
 insert into auth.users(id, email) values
   ('f1000000-0000-4000-8000-000000000001', 'friend-inviter@test.invalid'),

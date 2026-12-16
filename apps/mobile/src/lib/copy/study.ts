@@ -17,6 +17,7 @@ export const studyCopy = {
   '내 문장': ['My sentences', '自分の文', 'جملي'],
   '원문': ['Original', '原文', 'النص الأصلي'],
   '학습할 문장': ['Sentence to learn', '学ぶ文', 'الجملة التي ستتعلمها'],
+  '{language} 표현': ['Phrases in {language}', '{language}の表現', 'عبارات باللغة {language}'],
   '학습 문장 수정': ['Edit translation', '訳文を編集', 'تعديل الترجمة'],
   '학습할 문장을 1~500자로 입력해 주세요.': ['Enter 1 to 500 characters for the sentence you’ll learn.', '学ぶ文は1〜500文字で入力してください。', 'أدخل جملة التعلّم في حدود 1 إلى 500 حرف.'],
   '학습할 문장 선택': ['Choose a sentence to learn', '学ぶ文を選ぶ', 'اختر جملة لتتعلمها'],

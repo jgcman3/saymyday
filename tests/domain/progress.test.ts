@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { dailyLearningProgress, goalProgress, streakProgress, streakTitles } from '../../packages/domain/progress';
+import { dailyLearningProgress, goalProgress, streakProgress, streakTitleProgress, streakTitles } from '../../packages/domain/progress';
 describe('progress history', () => {
-  it('weights daily goals evenly and counts partial registration up to five sentences', () => {
-    expect(dailyLearningProgress(0, false)).toEqual({ registeredTowardGoal: 0, percentage: 0 });
-    expect(dailyLearningProgress(2, false)).toEqual({ registeredTowardGoal: 2, percentage: 20 });
-    expect(dailyLearningProgress(2, true)).toEqual({ registeredTowardGoal: 2, percentage: 70 });
-    expect(dailyLearningProgress(5, false)).toEqual({ registeredTowardGoal: 5, percentage: 50 });
-    expect(dailyLearningProgress(8, true)).toEqual({ registeredTowardGoal: 5, percentage: 100 });
+  it('combines individual reviews and up to five registrations', () => {
+    expect(dailyLearningProgress(1, { completed: 1, total: 18 }).percentage).toBe(9);
+    expect(dailyLearningProgress(2, { completed: 10, total: 15 }).percentage).toBe(60);
+    expect(dailyLearningProgress(8, { completed: 18, total: 18 })).toMatchObject({ registeredTowardGoal: 5, percentage: 100 });
+    expect(dailyLearningProgress(5, { completed: 1817, total: 1818 }).percentage).toBe(99);
+  });
+  it('uses only the registration goal on days without scheduled reviews', () => {
+    expect(dailyLearningProgress(0, { completed: 0, total: 0 }).percentage).toBe(0);
+    expect(dailyLearningProgress(2, { completed: 0, total: 0 }).percentage).toBe(40);
+  });
+  it('shows only the next title ahead of the best streak, up to Legend', () => {
+    expect(streakTitleProgress(0)).toMatchObject({ displayTitle: '도전 중', nextTitle: { days: 3 } });
+    expect(streakTitleProgress(7)).toMatchObject({ currentTitle: { days: 7 }, nextTitle: { days: 10 } });
+    expect(streakTitleProgress(1000)).toMatchObject({ displayTitle: '레전드', nextTitle: undefined });
   });
   it('keeps cleared levels when remembered count falls', () => {
     expect(goalProgress(55, 60)).toMatchObject({ currentLevel: 3, next: 100, nextLevel: { number: 4, badge: 'paperPlane' }, cleared: [0, 30, 60] });

@@ -113,6 +113,6 @@ const limit = StyleSheet.create({
   quotaTiers: { borderTopWidth: 1, paddingHorizontal: 16, paddingVertical: 8, gap: 4 },
   quotaTier: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, minHeight: 32, paddingVertical: 4 },
   quotaRequirement: { fontSize: 14, lineHeight: 20, flexShrink: 1 },
-  heading: { fontSize: 18, lineHeight: 26, fontWeight: '700' },
+  heading: { fontSize: 15, lineHeight: 22, fontWeight: '600', flexShrink: 1 },
   smallText: { fontSize: 12, lineHeight: 16 },
 });

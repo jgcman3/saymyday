@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { rememberedReviewDays, reviewDays } from '../../../../packages/domain';
 import { groupNames } from '../../../../packages/domain/practice';
 import { Icon } from '../components/icon';
-import { Label, Panel, Screen, styles, usePalette } from '../components/ui';
+import { Label, Panel, Screen, usePalette } from '../components/ui';
 import { useAppLanguage } from '../lib/app-language';
 
 const outcomes = [
@@ -35,9 +35,8 @@ export default function ReviewGuide() {
     { name: groupNames.remembered, timing: t('완벽 달성일부터 {days}일마다', { days: rememberedReviewDays }) },
   ];
 
-  return <Screen onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/me')}>
+  return <Screen headerTitle={t('복습 단계 가이드')} onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/me')}>
     <View style={guideStyles.section}>
-      <Label accessibilityRole="header" style={styles.title}>{t('복습 단계 가이드')}</Label>
       <Label style={mutedText}>{t('오늘 연습한 문장의 단계는 다음 날 정해져요.')}</Label>
     </View>
     <Panel style={guideStyles.list}>
@@ -59,12 +58,12 @@ export default function ReviewGuide() {
         </View>)}
       </Panel>
     </View>
-    <View style={guideStyles.section}>
+    <Panel style={guideStyles.section}>
       <Label accessibilityRole="header" style={guideStyles.heading}>{t('완벽에 오른 뒤')}</Label>
       <Label style={mutedText}>{t('14일차를 통과하면 완벽으로 옮겨지고 목표 지도에 반영돼요.')}</Label>
       <Label style={mutedText}>{t('예정일에 오늘의 문장으로 돌아와요. 성공해도 실패해도 완벽에 남아요.')}</Label>
       <Label style={mutedText}>{t('내 문장에서 직접 매일 복습으로 옮기거나 삭제할 수 있어요.')}</Label>
-    </View>
+    </Panel>
     <View style={guideStyles.legend}>
       <Icon name="triangle" color={c.muted} size={16} />
       <Label style={[...mutedText, guideStyles.legendText]}>{t('내 문장 이력의 세모는 정답을 확인한 뒤 마이크로 맞힌 첫 시도예요.')}</Label>
@@ -81,6 +80,6 @@ const guideStyles = StyleSheet.create({
   rowTitle: { fontSize: 15, lineHeight: 22, fontWeight: '600', flexShrink: 1 },
   detail: { fontSize: 14, lineHeight: 21 },
   timing: { flexShrink: 1, marginLeft: 'auto', textAlign: 'right' },
-  legend: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 64 },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 4 },
   legendText: { flex: 1 },
 });

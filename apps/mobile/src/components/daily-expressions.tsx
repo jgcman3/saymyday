@@ -1,5 +1,5 @@
-import { useFocusEffect, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { DailyExpressionOffer } from '../../../../packages/contracts';
 import { useAppLanguage } from '../lib/app-language';
@@ -9,17 +9,15 @@ import { Icon } from './icon';
 import { fitSentenceFontSize, Label, Panel, sentenceTypography, usePalette } from './ui';
 
 type Expression = DailyExpressionOffer['expressions'][number];
-const expressionFontSize = 14;
+const expressionFontSize = 17;
 const minimumExpressionFontSize = 9;
 
-export function DailyExpressions({ onSaved }: { onSaved(): void }) {
+export function useDailyExpressions(expanded: boolean, onSaved: () => void) {
   const { refresh } = useApp();
   const { t } = useAppLanguage();
   const c = usePalette();
   const tone = c.home.daily;
-  const navigation = useNavigation();
   const { fontScale } = useWindowDimensions();
-  const [expanded, setExpanded] = useState(false);
   const [offer, setOffer] = useState<DailyExpressionOffer | null>();
   const [selectedId, setSelectedId] = useState<number>();
   const [answerId, setAnswerId] = useState<number>();
@@ -27,8 +25,6 @@ export function DailyExpressions({ onSaved }: { onSaved(): void }) {
   const [message, setMessage] = useState<'추천 표현이 바뀌었어요.' | '표현을 저장하지 못했어요. 다시 시도해 주세요.'>();
   const latestLoad = useRef(0);
   const savePending = useRef(false);
-
-  useEffect(() => navigation.addListener('blur', () => setExpanded(false)), [navigation]);
 
   const load = useCallback(() => {
     const request = ++latestLoad.current;
@@ -89,29 +85,9 @@ export function DailyExpressions({ onSaved }: { onSaved(): void }) {
     setMessage(undefined);
   }
 
-  const openHeight = 174 + Math.ceil(Math.max(0, fontScale - 1) * 56);
-  const toggle = () => setExpanded(value => !value);
-  return <Panel style={{ ...layout.panel, height: expanded ? openHeight : undefined, paddingVertical: expanded ? 10 : 8,
-    justifyContent: expanded ? 'flex-start' : 'center', backgroundColor: tone.surface }}>
-    <View style={layout.summary}>
-      <Pressable accessibilityRole="button" aria-expanded={expanded} hitSlop={7} onPress={toggle}
-        style={({ pressed }) => [layout.heading, { opacity: pressed ? 0.65 : 1 }]}>
-        <Label style={[layout.title, { color: tone.ink }]}>{t('오늘의 표현')}</Label>
-      </Pressable>
-      {expanded && expressions.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel={t('다른 추천 표현 보기')} hitSlop={7}
-        onPress={showNext}
-        style={({ pressed }) => [layout.refresh, { backgroundColor: c.card, opacity: pressed ? 0.65 : 1 }]}>
-        <Icon name="retry" size={15} color={tone.muted} />
-      </Pressable>}
-      <Pressable accessible={false} focusable={false} aria-hidden onPress={toggle}
-        hitSlop={{ top: 7, right: 7, bottom: 7, left: 2 }}
-        style={({ pressed }) => [layout.fold, { opacity: pressed ? 0.65 : 1 }]}>
-        <View style={{ transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }}>
-          <Icon name="chevron" size={13} color={tone.muted} />
-        </View>
-      </Pressable>
-    </View>
-    {expanded && (offer === undefined ? <ActivityIndicator style={layout.centered} accessibilityLabel={t('불러오는 중')} color={tone.muted} />
+  const openHeight = 122 + Math.ceil(Math.max(0, fontScale - 1) * 56);
+  const details = expanded && <Panel style={{ ...layout.panel, height: openHeight }}>
+    {offer === undefined ? <ActivityIndicator style={layout.centered} accessibilityLabel={t('불러오는 중')} color={tone.muted} />
       : !offer ? <View style={layout.centered}>
         <Label accessibilityRole="alert" style={[layout.caption, { color: tone.muted }]}>{t('추천 표현을 불러오지 못했어요.')}</Label>
         <Pressable accessibilityRole="button" onPress={reload}
@@ -124,8 +100,9 @@ export function DailyExpressions({ onSaved }: { onSaved(): void }) {
           setAnswerId(previous => previous === expression.id ? undefined : expression.id);
           setMessage(undefined);
         }} onAdd={() => void save(expression)} />
-        : <Label style={[layout.caption, { color: tone.muted }]}>{t('오늘 추천할 표현이 없어요.')}</Label>)}
+        : <Label style={[layout.caption, { color: tone.muted }]}>{t('오늘 추천할 표현이 없어요.')}</Label>}
   </Panel>;
+  return { details, showNext: expanded && expressions.length > 1 ? showNext : undefined };
 }
 
 function ExpressionBody({ expression, flipped, fontScale, note, busy, saving, onFlip, onAdd }: {
@@ -159,7 +136,7 @@ function ExpressionBody({ expression, flipped, fontScale, note, busy, saving, on
     {!removed && <Pressable accessibilityRole="button" disabled={saving || saved} hitSlop={6}
       accessibilityLabel={saved ? t('저장됨') : t('{sentence} 내 문장에 추가', { sentence: expression.source })}
       onPress={onAdd} style={({ pressed }) => [layout.add, { opacity: pressed ? 0.65 : 1 }]}>
-      <View style={[layout.addFace, { backgroundColor: saved ? c.ink : c.card }]}>
+      <View style={[layout.addFace, { backgroundColor: saved ? c.ink : tone.surface }]}>
         {busy ? <ActivityIndicator size="small" color={tone.muted} />
           : <Icon name={saved ? 'check' : 'plus'} size={14} color={saved ? c.background : tone.ink} />}
       </View>
@@ -197,12 +174,7 @@ function FittedExpression({ text, height, isNote }: { text: string; height: numb
 }
 
 const layout = StyleSheet.create({
-  panel: { minWidth: 0, minHeight: 48, paddingHorizontal: 13, gap: 8, borderRadius: 18 },
-  summary: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  heading: { flex: 1, minWidth: 0, minHeight: 30, justifyContent: 'center' },
-  title: { fontSize: 13.5, lineHeight: 19, fontWeight: '700', letterSpacing: -0.35 },
-  fold: { width: 16, minHeight: 30, alignItems: 'center', justifyContent: 'center' },
-  refresh: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+  panel: { paddingHorizontal: 19, paddingVertical: 12, borderRadius: 17 },
   centered: { flex: 1, justifyContent: 'center' },
   caption: { fontSize: 12, lineHeight: 17 },
   retry: { minHeight: 44, justifyContent: 'center' },

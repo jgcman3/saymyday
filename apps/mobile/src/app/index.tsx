@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, useColorScheme, View } from 'react-native';
+import * as Apple from 'expo-apple-authentication';
 import { Redirect } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { makeRedirectUri } from 'expo-auth-session';
@@ -14,6 +15,7 @@ import { useAppLanguage } from '../lib/app-language';
 import { useApp } from '../lib/state';
 import { configured, isExpoGo, supabase } from '../lib/supabase';
 import { completeOAuth } from '../lib/oauth';
+import { signInWithApple } from '../lib/apple-login';
 WebBrowser.maybeCompleteAuthSession();
 let guideDismissedThisLaunch = false;
 
@@ -21,6 +23,12 @@ export default function Entry() {
   const { session, ready, profile, refresh, error } = useApp();
   const { t } = useAppLanguage();
   const [busy, setBusy] = useState(false);
+  const [appleAvailable, setAppleAvailable] = useState(false);
+  const dark = useColorScheme() === 'dark';
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || isExpoGo) return;
+    void Apple.isAvailableAsync().then(setAppleAvailable).catch(() => setAppleAvailable(false));
+  }, []);
   const [message, setMessage] = useState('');
   const [guideDismissed, setGuideDismissed] = useState(guideDismissedThisLaunch);
   const extra = Constants.expoConfig?.extra;
@@ -68,7 +76,11 @@ export default function Entry() {
     if (busy || !configured) return;
     setBusy(true); setMessage('');
     try {
-      if (extra?.environment === 'local' && provider === 'google') {
+      if (provider === 'apple') {
+        if (appleAvailable) await signInWithApple();
+        return;
+      }
+      if (extra?.environment === 'local') {
         const response = await fetch(`${extra.supabaseUrl}/auth/v1/settings`, { headers: { apikey: extra.supabaseKey } });
         if (response.ok && !(await response.json()).external?.google) {
           setMessage(t('로컬 Supabase에 Google 로그인 설정이 필요해요.'));
@@ -76,7 +88,7 @@ export default function Entry() {
         }
       }
       const redirectTo = makeRedirectUri({ scheme: Constants.expoConfig?.extra?.scheme, path: 'auth/callback' });
-      const { data, error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo, skipBrowserRedirect: true } });
+      const { data, error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo, skipBrowserRedirect: true } });
       if (error || !data.url) throw error;
       if (Platform.OS === 'web') { window.location.assign(data.url); return; }
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
@@ -97,25 +109,30 @@ export default function Entry() {
       <Label>{t('Expo Go에서 테스트 중이에요.')}</Label>
       <Label style={[styles.subtitle, entryStyles.feedback]}>{t('Google과 Apple 로그인은 SayMyDay 개발 앱에서 테스트할 수 있어요.')}</Label>
     </View> : <>
-      <Button disabled={busy || !configured} title={t('Google로 계속하기')} onPress={() => void login('google')} />
-      {Platform.OS === 'ios' && <Button secondary disabled={busy || !configured} title={t('Apple로 계속하기')} onPress={() => void login('apple')} />}
+      {appleAvailable && <View pointerEvents={busy || !configured ? 'none' : 'auto'} style={{ opacity: busy || !configured ? 0.5 : 1 }}>
+        <Apple.AppleAuthenticationButton
+          buttonType={Apple.AppleAuthenticationButtonType.CONTINUE}
+          buttonStyle={dark ? Apple.AppleAuthenticationButtonStyle.WHITE : Apple.AppleAuthenticationButtonStyle.BLACK}
+          cornerRadius={17} style={{ width: '100%', height: 52 }}
+          accessibilityState={{ disabled: busy || !configured }}
+          onPress={() => void login('apple')} />
+      </View>}
+      <Button secondary={appleAvailable} disabled={busy || !configured} title={t('Google로 계속하기')} onPress={() => void login('google')} />
     </>}
-    {localAccount && <Button secondary disabled={busy} title={t('테스트 계정으로 시작')} onPress={() => void loginLocal(localAccount)} />}
+    {localAccount && <Button secondary={!isExpoGo} disabled={busy} title={t('테스트 계정으로 시작')} onPress={() => void loginLocal(localAccount)} />}
     {localSignupAccount && <Button secondary disabled={busy} title={t('가입 테스트 시작')} onPress={() => void loginLocal(localSignupAccount)} />}
     <LegalLinks />
   </>}>
     <View style={entryStyles.brand}>
-      <BrandMark size={120} />
-      <Label accessibilityRole="header" style={entryStyles.name}>SayMyDay</Label>
-      <Label style={entryStyles.tagline}>{t('늘 쓰는 말부터,\n새로운 언어로.')}</Label>
+      <BrandMark size={80} />
+      <Label accessibilityRole="header" style={entryStyles.tagline}>{t('늘 쓰는 말부터,\n새로운 언어로.')}</Label>
     </View>
   </OnboardingFrame>;
 }
 
 const entryStyles = StyleSheet.create({
   brand: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: 12, paddingVertical: 24 },
-  name: { fontSize: 34, lineHeight: 42, letterSpacing: -1.1, fontWeight: '700', textAlign: 'center' },
-  tagline: { fontSize: 17, lineHeight: 25, textAlign: 'center' },
+  tagline: { fontSize: 22, lineHeight: 31, fontWeight: '700', letterSpacing: -0.8, textAlign: 'center' },
   feedback: { textAlign: 'center' },
   testNotice: { alignItems: 'center', gap: 2, paddingBottom: 4 },
 });

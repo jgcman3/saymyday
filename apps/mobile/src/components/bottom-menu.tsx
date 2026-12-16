@@ -29,7 +29,7 @@ const icons = {
   user: { shape: 'M15.5 8.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0ZM5.5 19.2c.9-3 3.4-4.7 6.5-4.7s5.6 1.7 6.5 4.7c.2.5-.2.8-.7.8H6.2c-.5 0-.9-.3-.7-.8Z',
     detail: '' },
 } as const;
-const railInset = 5;
+const railInset = 6;
 const lastTab = bottomMenuItems.length - 1;
 const glideDuration = 300;
 const glide = Easing.out(Easing.cubic);
@@ -52,7 +52,7 @@ export function BottomMenu({ path, hidden, preview }: { path: string; hidden: bo
   const tabWidth = Math.max(0, (railWidth - 2 * railInset) / bottomMenuItems.length);
   const direction = I18nManager.isRTL ? -1 : 1;
   const showGlass = !hidden && isGlassEffectAPIAvailable() && isLiquidGlassAvailable();
-  const selectionColor = dark ? '#4C4D52E0' : '#514E4BE8';
+  const selectionColor = dark ? '#674B3D' : '#3B302A';
 
   useEffect(() => {
     // A screen above the tabs has no menu item. Keep the last tab position.
@@ -77,16 +77,16 @@ export function BottomMenu({ path, hidden, preview }: { path: string; hidden: bo
   }, [direction, disabled, position, reducedMotion, reflectionDirection, reflectionProgress, selectedIndex, selection]);
 
   return <View {...(hidden ? hiddenHomeChromeProps : undefined)} pointerEvents={disabled ? 'none' : 'box-none'}
-    style={[styles.dock, { paddingLeft: Math.max(16, insets.left + 8),
-      paddingRight: Math.max(16, insets.right + 8), paddingBottom: bottomMenuPadding(insets.bottom),
+    style={[styles.dock, { paddingLeft: Math.max(18, insets.left + 8),
+      paddingRight: Math.max(18, insets.right + 8), paddingBottom: bottomMenuPadding(insets.bottom),
     }, hidden && hiddenHomeChromeStyle]}>
     <View ref={preview?.ref} collapsable={preview ? false : undefined} role="navigation" accessibilityLabel={t('하단 메뉴')}
       onLayout={({ nativeEvent }) => {
         setRailWidth(nativeEvent.layout.width);
         preview?.onLayout();
-      }} style={[styles.rail, { backgroundColor: showGlass ? 'transparent' : dark ? '#24211EDA' : '#FFFAF6BB' }]}>
+      }} style={[styles.rail, { backgroundColor: showGlass ? 'transparent' : dark ? '#24211EDA' : '#FFFFFFEB' }]}>
       {showGlass && <GlassView pointerEvents="none" aria-hidden glassEffectStyle="clear"
-        tintColor={dark ? '#26201B45' : '#FFFAF665'} style={styles.glass} />}
+        tintColor={dark ? '#26201B45' : '#FFFFFFBD'} style={styles.glass} />}
       {tabWidth > 0 && selectedIndex >= 0 && <Animated.View pointerEvents="none" aria-hidden
         style={[styles.capsule, {
           width: tabWidth, backgroundColor: selectionColor,
@@ -120,7 +120,7 @@ export function BottomMenu({ path, hidden, preview }: { path: string; hidden: bo
       </Animated.View>}
       {bottomMenuItems.map(item => {
         const selected = item.path === path;
-        const color = selected ? '#FFFFFF' : (dark ? c.ink : '#58473D');
+        const color = selected ? '#FFFFFF' : (dark ? c.ink : '#74675F');
         const icon = icons[item.icon];
         return <Pressable key={item.path} accessibilityRole="tab"
           accessibilityLabel={t(item.title)} aria-selected={selected}
@@ -145,10 +145,10 @@ export function BottomMenu({ path, hidden, preview }: { path: string; hidden: bo
 const styles = StyleSheet.create({
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingTop: bottomMenuSpacing.top },
   rail: { width: '100%', maxWidth: 368, height: bottomMenuSpacing.railHeight, padding: railInset, flexDirection: 'row', alignItems: 'stretch',
-    borderRadius: 31, boxShadow: '0px 6px 24px rgba(81,70,62,0.12)' },
-  glass: { ...StyleSheet.absoluteFill, borderRadius: 31 },
-  capsule: { position: 'absolute', start: railInset, top: railInset, bottom: railInset, borderRadius: 26, overflow: 'hidden' },
-  option: { flex: 1, minWidth: 0, minHeight: 52, padding: 2, borderRadius: 26, justifyContent: 'center', alignItems: 'center', gap: 3 },
-  caption: { maxWidth: '100%', fontSize: 10.5, lineHeight: 13, letterSpacing: -0.2, textAlign: 'center' },
+    borderRadius: 35, boxShadow: '0px 6px 24px rgba(81,70,62,0.12)' },
+  glass: { ...StyleSheet.absoluteFill, borderRadius: 35 },
+  capsule: { position: 'absolute', start: railInset, top: railInset, bottom: railInset, borderRadius: 29, overflow: 'hidden' },
+  option: { flex: 1, minWidth: 0, minHeight: 52, padding: 2, borderRadius: 29, justifyContent: 'center', alignItems: 'center', gap: 3 },
+  caption: { maxWidth: '100%', fontSize: 11, lineHeight: 13, letterSpacing: -0.2, textAlign: 'center' },
   selectedIcon: { transform: [{ translateY: -0.5 }, { scale: 1.06 }] },
 });

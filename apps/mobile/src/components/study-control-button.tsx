@@ -6,12 +6,12 @@ import { useReducedMotion } from '../lib/reduced-motion';
 import { Icon, type IconName } from './icon';
 import { Label, usePalette } from './ui';
 
-const recordingTone = { face: '#E4946C', pressed: '#D37F55', ink: '#442618', fill: 'rgba(111,47,24,0.22)' } as const;
+const recordingTone = { face: '#B65332', pressed: '#9C4124', ink: '#FFFFFF', fill: 'rgba(111,47,24,0.22)' } as const;
 const circularRecordingTone = { face: '#C94333', pressed: '#AE3527', ink: '#FFFFFF' } as const;
-const speakRadius = 16;
-const micDiameter = 64;
+const speakRadius = 19;
+const micDiameter = 88;
 const micRadius = micDiameter / 2;
-const ringGeometry = { cx: micRadius, cy: micRadius, r: 29.25, strokeWidth: 3.5, fill: 'none' } as const;
+const ringGeometry = { cx: micRadius, cy: micRadius, r: micRadius - 3, strokeWidth: 3.5, fill: 'none' } as const;
 const ringLength = 2 * Math.PI * ringGeometry.r;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -43,7 +43,7 @@ function MovingWaveform({ color }: { color: string }) {
 
   return <View aria-hidden style={styles.waveform}>
     {bars.map(({ height, scaleY }, index) => <Animated.View key={index} style={[styles.waveformBar, {
-      height, backgroundColor: color, transform: [{ scaleY: reduceMotion ? 1 : scaleY }],
+      height: height * 1.35, backgroundColor: color, transform: [{ scaleY: reduceMotion ? 1 : scaleY }],
     }]} />)}
   </View>;
 }
@@ -98,7 +98,7 @@ export function StudyControlButton(props: StudyControlButtonProps) {
     ? recording
       ? (circular ? circularRecordingTone : recordingTone)
       : { face: accent, pressed: '#E49672', ink: '#442618' }
-    : { face: reviewButton.face, pressed: reviewButton.pressed, ink: reviewButton[props.tone].ink };
+    : { face: reviewButton[props.tone].face, pressed: reviewButton.pressed, ink: reviewButton[props.tone].ink };
   const surface = speaking ? circular ? styles.micCircle : styles.speakSurface : styles.circleSurface;
   const blocked = disabled || locked;
 
@@ -128,17 +128,17 @@ export function StudyControlButton(props: StudyControlButtonProps) {
 
 const styles = StyleSheet.create({
   face: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  speakSurface: { width: '100%', minHeight: 54, borderRadius: speakRadius },
+  speakSurface: { width: '100%', minHeight: 56, borderRadius: speakRadius },
   micCircle: { width: micDiameter, height: micDiameter, borderRadius: micRadius },
-  circleSurface: { width: 52, height: 52, borderRadius: 26 },
+  circleSurface: { width: 56, height: 56, borderRadius: 28 },
   reviewFill: { transformOrigin: 'center bottom' },
   reviewIcon: { zIndex: 1 },
   recordingFill: { backgroundColor: recordingTone.fill, transformOrigin: 'left center' },
   speakContent: { zIndex: 1, width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, paddingHorizontal: 16 },
   speakLabel: { flexShrink: 1, minWidth: 0, fontSize: 15, lineHeight: 20, fontWeight: '700', textAlign: 'center' },
   compactSpeakContent: { gap: 5, paddingVertical: 9, paddingHorizontal: 8 },
-  compactSpeakLabel: { lineHeight: 17 },
+  compactSpeakLabel: { fontSize: 16, lineHeight: 20 },
   stopIcon: { width: 20, height: 20, borderRadius: 4 },
-  waveform: { width: 17, height: 17, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 1.5 },
+  waveform: { width: 21, height: 22, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 1.5 },
   waveformBar: { width: 2, borderRadius: 1 },
 });

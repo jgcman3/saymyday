@@ -13,12 +13,12 @@ export function WidgetGuide({ appName, available }: { appName: string; available
       <Label style={styles.subtitle}>{t('오늘의 문장을 위젯에서 한 문장씩 만나 보세요.')}</Label>
     </View>
     <View style={{ alignItems: 'center' }}>
-      <View style={{ width: 154, minHeight: 154, gap: 16, padding: 16, borderRadius: 28, backgroundColor: accent, justifyContent: 'center' }}>
-        <BrandMark size={34} />
-        <View style={{ gap: 4 }}>
-          <Label style={{ color: '#513529', fontSize: 12, lineHeight: 16 }}>{t('오늘의 문장')}</Label>
-          <Label style={{ color: '#382920', fontSize: 16, lineHeight: 21, fontWeight: '600' }}>{t('오늘 산책을 다녀왔어요')}</Label>
+      <View style={{ width: 154, minHeight: 154, gap: 7, padding: 16, borderRadius: 28, backgroundColor: accent, justifyContent: 'center' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+          <BrandMark size={22} />
+          <Label numberOfLines={1} adjustsFontSizeToFit style={{ color: '#513529', fontSize: 12, fontWeight: '600', flexShrink: 1 }}>{t('오늘의 문장')}</Label>
         </View>
+        <Label style={{ color: '#382920', fontSize: 16, lineHeight: 21, fontWeight: '600' }}>{t('오늘 산책을 다녀왔어요')}</Label>
       </View>
     </View>
     {available ? <Panel style={{ gap: 6 }}>

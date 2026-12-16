@@ -2,9 +2,11 @@ export const sourceLanguages = ['ko', 'ja', 'en', 'ar', 'zh'] as const;
 export const targetLanguages = ['ko', 'ja', 'en', 'zh'] as const;
 export type SourceLanguage = typeof sourceLanguages[number];
 export type TargetLanguage = typeof targetLanguages[number];
-export const signupSources = ['search', 'app_store', 'social', 'friend', 'article', 'other'] as const;
+const signupSources = ['search', 'app_store', 'social', 'friend', 'article', 'other'] as const;
 export type SignupSource = typeof signupSources[number];
+export const aiConsentVersion = 1;
 export type Profile = {
+  ai_consent_version?: number | null;
   id: string;
   source_language: SourceLanguage;
   target_language: TargetLanguage;
@@ -17,8 +19,13 @@ export type Profile = {
   home_guide_pending?: boolean;
   account_deletion_requested_at?: string | null;
 };
-export type Card = { id: string; source: string; answer: string; target_language: TargetLanguage; created_day: string; created_at: string; review_restart_day?: string | null };
-export type Preview = { token: string; source: string; answer: string; alternatives?: string[]; note: string; expiresAt: string };
+export type Card = { id: string; source: string; answer: string; answer_usage?: ExpressionUsage | null; target_language: TargetLanguage; created_day: string; created_at: string; review_restart_day?: string | null };
+export type ExpressionUsage = { tone: string; description: string };
+export type Preview = {
+  token: string; source: string; answer: string; alternatives?: string[]; note: string; expiresAt: string;
+  /** Guidance in the same order as [answer, ...alternatives]. */
+  usage?: ExpressionUsage[];
+};
 export type SpeechMeaningRetryReason = 'unclear_transcript' | 'unconfirmed_meaning';
 export type SpeechFailureReason = 'grammar' | 'usage';
 export type SpeechReview =

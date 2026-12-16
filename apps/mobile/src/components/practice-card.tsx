@@ -1,21 +1,23 @@
+import { DayLandscape } from './day-landscape';
 import { SpeechRecorder } from './speech-recorder';
-import { AnswerToggleLabel } from './sentence-answer';
+import { AnswerToggleLabel, AnswerUsage } from './sentence-answer';
 import { useHomeGuideAnchors } from './first-home-guide';
 import { StudyControlButton } from './study-control-button';
 import { languageNames } from '../lib/language-names';
 import { canStartReviewSwipe, swipeReview, swipeReviewDistance } from '../lib/swipe-review';
 import { Icon } from './icon';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useColorScheme, useWindowDimensions, View, type KeyDownEvent } from 'react-native';
-import { Redirect, router } from 'expo-router';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, PanResponder, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type KeyDownEvent } from 'react-native';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
-import type { SpeechReview } from '../../../../packages/contracts';
+import type { ExpressionUsage, SpeechReview } from '../../../../packages/contracts';
 import { projectStudy } from '../../../../packages/domain';
 import { reviewStageLabel, type ReviewSpeech } from '../../../../packages/domain/practice';
+import { useAiConsent } from '../lib/ai-consent';
 import { useAppLanguage } from '../lib/app-language';
 import { useApp } from '../lib/state';
-import { api, cardAudioUrl, exposeCardAnswer } from '../lib/supabase';
+import { answerAudio } from '../lib/answer-audio';
 import { emptyStudyHistory } from '../lib/study-library';
 import { Button, Label, Panel, Screen, fitSentenceFontSize, sentenceTypography, usePalette } from './ui';
 
@@ -33,19 +35,14 @@ const speechRetryMessages = {
   unconfirmed_meaning: '자동 판정을 확정하지 못했어요. 인식된 문장을 보고 직접 선택하거나 다시 말해 주세요.',
   unavailable: '음성 판정에 연결하지 못했어요. 다시 시도해 주세요.',
 } as const;
-const cardSentenceStyle = { minWidth: 0, paddingHorizontal: 10, paddingVertical: 12, gap: 6 } as const;
-const sourceTextHeight = 88;
+const sourceTextHeight = 80;
+// Share space with the landscape without moving the source or the controls.
+const answerExtraSpace = 44;
 const cardControlSize = 44;
-const cardAudioSize = 32;
 const cardInfoStyle = { fontSize: 13, lineHeight: 18 } as const;
 const transcriptLineHeight = 24;
-const cardControlStyle = { width: cardControlSize, height: cardControlSize, alignItems: 'center', justifyContent: 'center' } as const;
-const answerHintStyle = { minHeight: cardControlSize, minWidth: 0, flexShrink: 1, paddingHorizontal: 8,
-  flexDirection: 'row', alignItems: 'center', gap: 6 } as const;
-const cardDepth = {
-  light: { edge: '#DEDDD6', shadow: 'rgba(32,32,30,0.13)', sheen: 'rgba(255,255,255,0.70)' },
-  dark: { edge: '#302F2D', shadow: 'rgba(0,0,0,0.36)', sheen: 'rgba(255,255,255,0.08)' },
-} as const;
+const pill = { minHeight: cardControlSize, minWidth: 44, borderRadius: 24, paddingHorizontal: 13,
+  flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 } as const;
 type GradedSpeech = Exclude<SpeechReview, { result: 'retry' }>;
 
 function speechResultLabel(review: GradedSpeech, t: ReturnType<typeof useAppLanguage>['t']): string {
@@ -56,12 +53,13 @@ function speechResultLabel(review: GradedSpeech, t: ReturnType<typeof useAppLang
   return t('정답과 뜻이 달라요.');
 }
 
-function CardSentence({ text, language, height, answer = false, visible = true, onPress }: {
-  text: string; language: string; height: number; answer?: boolean; visible?: boolean; onPress?: () => void;
+function CardSentence({ text, language, height, answer = false, visible = true, usage, onPress }: {
+  text: string; language: string; height: number; answer?: boolean; visible?: boolean; usage?: ExpressionUsage | null; onPress?: () => void;
 }) {
   const c = usePalette();
-  const [fontSize, setFontSize] = useState(answer ? 15 : 30);
+  const [fontSize, setFontSize] = useState(answer ? 18 : 25);
   const [scrollable, setScrollable] = useState(false);
+  const [contentHeight, setContentHeight] = useState(0);
   const content = useRef<ComponentRef<typeof View>>(null);
   const minimum = answer ? 12 : 16;
   const fit = useCallback((textHeight: number) => {
@@ -79,19 +77,21 @@ function CardSentence({ text, language, height, answer = false, visible = true, 
     return () => { current = false; };
   }, [fit]);
 
-  const canScroll = visible && scrollable;
+  const canScroll = visible && (usage ? contentHeight > height + answerExtraSpace : scrollable);
   return <ScrollView aria-hidden={!visible} accessibilityElementsHidden={!visible}
     importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'} pointerEvents={canScroll ? 'auto' : 'none'}
     style={[StyleSheet.absoluteFill, { opacity: visible ? 1 : 0 }]} contentContainerStyle={{ flexGrow: 1 }}
+    onContentSizeChange={usage ? (_, size) => setContentHeight(size) : undefined}
     scrollEnabled={canScroll} showsVerticalScrollIndicator={canScroll} bounces={false} nestedScrollEnabled>
     <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={onPress}
       style={{ flexGrow: 1, justifyContent: answer ? 'flex-start' : 'flex-end' }}>
       <View collapsable={false} ref={content} onLayout={event => fit(event.nativeEvent.layout.height)}>
-        <Label accessibilityLanguage={language} accessibilityLiveRegion={answer && visible ? 'polite' : undefined}
-          style={[sentenceTypography, { fontSize, lineHeight: Math.round(fontSize * 1.4), textAlign: 'center', color: answer ? c.muted : c.ink }]}>
+        <Label accessibilityLanguage={language} lineBreakStrategyIOS="hangul-word" accessibilityLiveRegion={answer && visible ? 'polite' : undefined}
+          style={[sentenceTypography, { fontSize, lineHeight: Math.round(fontSize * 1.4), fontWeight: answer ? '500' : '700', letterSpacing: answer ? -0.3 : -0.8, color: answer ? c.home.deck.detail : c.ink }]}>
           {text}
         </Label>
       </View>
+      {usage && <AnswerUsage usage={usage} />}
     </Pressable>
   </ScrollView>;
 }
@@ -115,15 +115,16 @@ const controlStyles = StyleSheet.create({
   retryMessage: { alignSelf: 'center', textAlign: 'center', fontSize: 12, lineHeight: 18 },
 });
 
-export function PracticeCard({ id, mode, title, onComplete, header, footer, onExit, onPrevious, position, topPadding }: {
+export function PracticeCard({ id, mode, title, onComplete, header, footer, onExit, onPrevious, position, topPadding, focused }: {
   id: string; mode: 'practice' | 'review'; title?: string; header?: ReactNode; footer?: ReactNode; onExit?(): void; onPrevious?(): void;
-  topPadding?: number;
+  topPadding?: number; focused?: boolean;
   onComplete(success: boolean, speech?: ReviewSpeech): void;
   position?: { current: number; total: number };
 }) {
-  const { cardById, history, profile, recordStudy, today } = useApp(); const c = usePalette(); const player = useAudioPlayer(null);
+  const { cardById, history, profile, markAnswerSeen, recordStudy, today } = useApp(); const c = usePalette(); const player = useAudioPlayer(null);
   const { t } = useAppLanguage();
-  const depth = cardDepth[useColorScheme() === 'dark' ? 'dark' : 'light'];
+  const consent = useAiConsent();
+  const deck = c.home.deck;
   const guide = useHomeGuideAnchors();
   const { width, fontScale } = useWindowDimensions();
   const textLayoutKey = `${width}:${fontScale}`;
@@ -132,6 +133,7 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
   const answerHeight = Math.ceil((cardInfoStyle.lineHeight + transcriptLineHeight * 2) * textScale);
   const cardRowHeight = Math.ceil(cardControlSize * textScale);
   const card = cardById.get(id);
+  const extraSpace = card?.answer_usage ? answerExtraSpace : 0;
   const isReview = mode === 'review';
   // Keep the stage of this attempt visible while its result refreshes the study history.
   const [stageLabel] = useState(() => {
@@ -139,7 +141,7 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
     return reviewStageLabel(projectStudy({ createdDay: card.created_day, restartDay: card.review_restart_day }, history.get(id) ?? emptyStudyHistory, today));
   });
   const [answerVisible, setAnswerVisible] = useState(false);
-  const [pendingAction, setPendingAction] = useState<'reveal' | 'save' | 'listen' | null>(null);
+  const [pendingAction, setPendingAction] = useState<'save' | 'listen' | null>(null);
   const [message, setMessage] = useState('');
   const [evaluation, setEvaluation] = useState<{ id: string; success: boolean; spoken: boolean; saved: boolean } | null>(null);
   const [speechReview, setSpeechReview] = useState<SpeechReview | null>(null);
@@ -169,17 +171,24 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
   const failureFeedback = evaluation ? Number(!evaluation.success) : failureProgress;
   const successFeedback = evaluation ? Number(evaluation.success) : successProgress;
   const lastDrag = useRef(0);
-  const exposing = useRef(false);
+  const playback = useRef(0);
+  const loadedSource = useRef<string | null>(null);
+  useFocusEffect(useCallback(() => () => {
+    playback.current++;
+    if (mounted.current) {
+      setPendingAction(action => action === 'listen' ? null : action);
+      player.pause();
+    }
+  }, [player]));
   const saving = useRef(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const voiceActive = useRef(false);
   const speechGraded = speechReview !== null && speechReview.result !== 'retry';
   const transcript = answerVisible ? undefined : speechReview?.transcript;
   const busy = pendingAction !== null;
-  const revealing = pendingAction === 'reveal';
-  const actionsDisabled = (busy && !revealing) || voiceBusy || speechGraded;
-  const locked = actionsDisabled || revealing;
-  useEffect(() => {
+  const locked = busy || voiceBusy || speechGraded;
+  const answerDisabled = pendingAction === 'save' || voiceBusy || speechGraded || dragging;
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -187,21 +196,19 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
       dragX.stopAnimation();
     };
   }, [dragX]);
-  async function toggleAnswer() {
-    if (locked || exposing.current || voiceActive.current || saving.current || Date.now() - lastDrag.current < 350) return;
-    if (answerVisible) { player.pause(); setAnswerVisible(false); return; }
-    if (!isReview) { setMessage(''); setAnswerVisible(true); return; }
-    exposing.current = true;
-    setPendingAction('reveal'); setMessage('');
-    try {
-      await exposeCardAnswer(id);
-      if (mounted.current) setAnswerVisible(true);
-    } catch { if (mounted.current) setMessage(t('연결을 확인하고 다시 눌러 주세요.')); }
-    finally { exposing.current = false; if (mounted.current) setPendingAction(null); }
+  function toggleAnswer() {
+    if (answerDisabled || voiceActive.current || saving.current || Date.now() - lastDrag.current < 350) return;
+    if (answerVisible) {
+      playback.current++;
+      setPendingAction(null);
+      player.pause();
+    } else if (isReview) markAnswerSeen(id);
+    setMessage('');
+    setAnswerVisible(!answerVisible);
   }
   async function evaluate(success: boolean, speech?: GradedSpeech) {
     const fromSpeech = !!speech;
-    if (busy || exposing.current || (voiceActive.current && !fromSpeech) || saving.current || (evaluation && evaluation.success !== success)) return;
+    if (busy || (voiceActive.current && !fromSpeech) || saving.current || (evaluation && evaluation.success !== success)) return;
     saving.current = true;
     setPendingAction('save'); setMessage('');
     const attempt = evaluation ?? { id: randomUUID(), success, spoken: fromSpeech, saved: false }; setEvaluation(attempt);
@@ -245,20 +252,31 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
     }
   }
   async function listen() {
+    if (!profile || locked || voiceActive.current || saving.current) return;
+    const token = ++playback.current;
+    const active = () => mounted.current && playback.current === token;
     setPendingAction('listen'); setMessage('');
     try {
-      const result = await api<{ pending?: boolean; url?: string }>({ action: 'listen', cardId: id, trackExposure: isReview });
-      if (!mounted.current) return;
-      if (result.pending) { setMessage(t('음성을 준비하고 있어요. 잠시 후 다시 눌러 주세요.')); return; }
-      if (!result.url) return;
-      const source = cardAudioUrl(result.url);
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-      if (!mounted.current) return;
-      player.replace(source); player.play();
+      if (!await consent.request() || !active()) return;
+      const [source] = await Promise.all([
+        answerAudio(profile.id, id),
+        setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }),
+      ]);
+      if (!active()) return;
+      if (!source) { setMessage(t('음성을 준비하고 있어요. 잠시 후 다시 눌러 주세요.')); return; }
+      if (loadedSource.current === source && player.isLoaded) {
+        await player.seekTo(0);
+        if (!active()) return;
+      } else {
+        player.replace(source);
+        loadedSource.current = source;
+      }
+      if (isReview) markAnswerSeen(id);
+      player.play();
     } catch {
-      // Let the user try playback again once the loading state clears.
+      loadedSource.current = null;
     } finally {
-      if (mounted.current) setPendingAction(null);
+      if (active()) setPendingAction(null);
     }
   }
   function resetDrag() {
@@ -312,15 +330,14 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
   if (!profile) return <Redirect href="/" />;
   if (!card) return <Screen><Label>{t('문장을 불러올 수 없어요.')}</Label><Button title={t('내 문장으로 돌아가기')} onPress={() => router.replace('/(tabs)/cards')} /></Screen>;
   const answerLabel = t(answerVisible ? '정답 가리기' : '정답 보기');
-  const answerDisabled = locked || dragging;
-  const onAnswerPress = () => void toggleAnswer();
+  const listenDisabled = locked || dragging;
   const keyboardReview = isReview && Platform.OS === 'web' && !guide;
   const resultActions = isReview && !dragging
     ? manualResults.filter(result => canChooseResult(result === 'success'))
       .map(name => ({ name, label: t(reviewActions[name].label) }))
     : undefined;
-  const microphone = <SpeechRecorder inControlRow disabled={(busy && !revealing) || !!evaluation}
-    locked={revealing || dragging} reviewCardId={id}
+  const microphone = <SpeechRecorder inControlRow disabled={busy || !!evaluation}
+    locked={dragging} reviewCardId={id}
     onBusy={value => {
       voiceActive.current = value;
       setVoiceBusy(value);
@@ -340,78 +357,73 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
     <View {...pan.panHandlers} ref={guide?.card} collapsable={guide ? false : undefined}
       role={keyboardReview ? 'group' : undefined} accessibilityLabel={keyboardReview ? title : undefined}
       tabIndex={keyboardReview ? 0 : undefined} onKeyDown={keyboardReview ? handleCardKey : undefined}
-      onLayout={event => { setCardWidth(event.nativeEvent.layout.width); guide?.onLayoutChange(); }} style={{ marginVertical: 8 }}>
-      <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: c.border, borderRadius: 24, transform: [{ rotate: '-3deg' }] }} />
+      onLayout={event => { setCardWidth(event.nativeEvent.layout.width); guide?.onLayoutChange(); }} style={{ marginBottom: 4 }}>
       <Animated.View style={cardMotion}>
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 22, backgroundColor: depth.edge,
-        transform: [{ translateY: 4 }], boxShadow: `0px 5px 16px ${depth.shadow}` }]} />
-      <Panel style={{ paddingHorizontal: 14, paddingVertical: 8, gap: 0,
-        boxShadow: `inset 0px 2px 3px ${depth.sheen}` }}>
-        <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, borderRadius: 22, backgroundColor: reviewActions.success.color,
+      <Panel style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 18, gap: 0, borderRadius: 29,
+        backgroundColor: deck.bottom, overflow: 'hidden', boxShadow: '0px 9px 22px rgba(100,54,25,0.06)' }}>
+        <DayLandscape showScene={!focused} width={cardWidth} index={(position?.current ?? 1) - 1} />
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, borderRadius: 29, backgroundColor: reviewActions.success.color,
           opacity: evaluation ? Number(evaluation.success) * 0.18 : successTint }} />
-        <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, borderRadius: 22, backgroundColor: reviewActions.failure.color,
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', inset: 0, borderRadius: 29, backgroundColor: reviewActions.failure.color,
           opacity: evaluation ? Number(!evaluation.success) * 0.18 : failureTint }} />
-        <View pointerEvents="none" style={{ position: 'absolute', top: cardRowHeight, left: 24, right: 24, flexDirection: 'row', justifyContent: 'space-between' }}>
+        <View pointerEvents="none" style={{ position: 'absolute', top: cardRowHeight + 6, left: 24, right: 24, flexDirection: 'row', justifyContent: 'space-between' }}>
           <Animated.View style={{ opacity: failureFeedback }}><Icon name={reviewActions.failure.icon} size={20} color={reviewActions.failure.color} /></Animated.View>
           <Animated.View style={{ opacity: successFeedback }}><Icon name={reviewActions.success.icon} size={20} color={reviewActions.success.color} /></Animated.View>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={answerLabel}
-          accessibilityState={{ expanded: answerVisible, disabled: answerDisabled, busy: revealing }}
-          disabled={answerDisabled} onPress={onAnswerPress}
-          style={[StyleSheet.absoluteFill, { borderRadius: 22 }]} />
-        {/* Matching the control row's height keeps the sentences centered in the card. */}
-        <View pointerEvents="none" style={{ height: cardRowHeight, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          accessibilityState={{ expanded: answerVisible, disabled: answerDisabled }}
+          disabled={answerDisabled} onPress={toggleAnswer}
+          style={[StyleSheet.absoluteFill, { borderRadius: 29 }]} />
+
+        <View pointerEvents="none" style={{ height: cardRowHeight, paddingHorizontal: 4, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           {title && <Label numberOfLines={1} accessibilityRole="header" accessible={isReview || undefined} accessibilityActions={resultActions}
             onAccessibilityAction={resultActions?.length ? ({ nativeEvent: { actionName } }) => {
               if (actionName === 'failure' || actionName === 'success') chooseResult(actionName === 'success');
             } : undefined}
-            style={[cardInfoStyle, { minWidth: 0, flexShrink: 1, fontWeight: '600' }]}>{title}</Label>}
+            style={[cardInfoStyle, { minWidth: 0, flexShrink: 1, color: deck.detail, fontSize: 14, fontWeight: '700' }]}>{title}</Label>}
           <View style={{ marginStart: 'auto', minWidth: 0, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            {stageLabel && <Label numberOfLines={1} style={[cardInfoStyle, { minWidth: 0, flexShrink: 1, color: c.muted, fontWeight: '600' }]}>{t(stageLabel)}</Label>}
-            {position && <Label numberOfLines={1} accessibilityLabel={t('{total}개 문장 중 {current}번째', position)} accessibilityLiveRegion="polite"
-              style={[cardInfoStyle, { flexShrink: 0, color: c.muted, fontVariant: ['tabular-nums'] }]}>
+            {stageLabel && <Label numberOfLines={1} style={[cardInfoStyle, { minWidth: 0, flexShrink: 1, color: deck.detail, fontWeight: '500' }]}>{t(stageLabel)}</Label>}
+            {isReview && position && <Label numberOfLines={1} accessibilityLabel={t('{total}개 문장 중 {current}번째', position)} accessibilityLiveRegion="polite"
+              style={[cardInfoStyle, { flexShrink: 0, color: deck.detail, fontVariant: ['tabular-nums'] }]}>
               {position.current}/{position.total}
             </Label>}
           </View>
         </View>
-        <View pointerEvents="box-none" style={cardSentenceStyle}>
+        <View pointerEvents="box-none" style={{ paddingHorizontal: 4, gap: 8, marginBottom: 70 - extraSpace }}>
           <View pointerEvents="box-none" style={{ height: sourceHeight }}>
             <CardSentence key={`${textLayoutKey}:${card.source}`} text={card.source} language={profile.source_language}
-              height={sourceHeight} onPress={answerDisabled ? undefined : onAnswerPress} />
+              height={sourceHeight} onPress={answerDisabled ? undefined : toggleAnswer} />
           </View>
           {/* Reserve the same area for the answer and recording feedback. */}
-          <View pointerEvents="box-none" style={{ height: answerHeight }}>
+          <View pointerEvents="box-none" style={{ height: answerHeight + extraSpace }}>
             <CardSentence key={`${textLayoutKey}:${card.answer}`} text={card.answer} language={card.target_language}
-              height={answerHeight} answer visible={answerVisible} onPress={answerDisabled ? undefined : onAnswerPress} />
-            {!!transcript && <View accessibilityLiveRegion="polite" style={StyleSheet.absoluteFill}>
-              <Label style={[cardInfoStyle, { color: c.muted, textAlign: 'center' }]}>{t('이렇게 들었어요')}</Label>
+              height={answerHeight} answer usage={card.answer_usage} visible={answerVisible} onPress={answerDisabled ? undefined : toggleAnswer} />
+            {!!transcript && <View accessibilityLiveRegion="polite" style={[StyleSheet.absoluteFill, { bottom: extraSpace }]}>
+              <Label style={[cardInfoStyle, { color: deck.detail }]}>{t('이렇게 들었어요')}</Label>
               <ScrollView style={{ flex: 1 }} nestedScrollEnabled>
                 <Label accessibilityLanguage={card.target_language} selectable
-                  style={[sentenceTypography, { lineHeight: transcriptLineHeight, textAlign: 'center' }]}>{transcript}</Label>
+                  style={[sentenceTypography, { lineHeight: transcriptLineHeight }]}>{transcript}</Label>
               </ScrollView>
             </View>}
           </View>
         </View>
         <View pointerEvents="box-none"
-          style={{ height: cardRowHeight, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 4 }}>
+          style={{ minHeight: cardRowHeight, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {(isReview || answerVisible) && <Pressable accessibilityRole="button"
+            accessibilityLabel={t(pendingAction === 'listen' ? '음성 준비 중' : '정답 음성 듣기')}
+            accessibilityState={{ disabled: listenDisabled }} disabled={listenDisabled} onPress={() => void listen()}
+            style={({ pressed }) => [pill, { backgroundColor: deck.pill, flexShrink: 1, opacity: pressed ? 0.7 : 1 }]}>
+            {pendingAction === 'listen' ? <ActivityIndicator size="small" color={deck.detail} /> : <Icon name="speaker" color={deck.detail} size={18} />}
+            <Label numberOfLines={1} style={{ color: deck.detail, flexShrink: 1, fontSize: 13, fontWeight: '600' }}>{t('듣기')}</Label>
+          </Pressable>}
           {onPrevious && <Pressable accessibilityRole="button" accessibilityLabel={t('이전 문장 다시 연습')}
             accessibilityState={{ disabled: locked }} disabled={locked}
             onPress={() => { if (!locked && !voiceActive.current && !saving.current) onPrevious(); }}
-            style={({ pressed }) => ({ marginRight: 'auto', minHeight: cardControlSize, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, opacity: locked || pressed ? 0.4 : 1 })}>
-            <Icon name="back" size={18} color={c.muted} />
-            <Label numberOfLines={1} style={{ flexShrink: 1, color: c.muted, fontSize: 14 }}>{t('이전 문장')}</Label>
+            style={({ pressed }) => [pill, { backgroundColor: deck.pill, opacity: locked || pressed ? 0.55 : 1 }]}>
+            <Icon name="back" size={18} color={deck.detail} />
           </Pressable>}
-          <View pointerEvents="box-none" style={cardControlStyle}>
-            {(isReview || answerVisible) && <Pressable accessibilityRole="button"
-              accessibilityLabel={t(pendingAction === 'listen' ? '음성 준비 중' : '정답 음성 듣기')}
-              accessibilityState={{ disabled: answerDisabled }} disabled={answerDisabled} onPress={() => void listen()} style={cardControlStyle}>
-              <View style={[cardControlStyle, { width: cardAudioSize, height: cardAudioSize, borderRadius: cardAudioSize / 2, backgroundColor: c.background }]}>
-                {pendingAction === 'listen' ? <ActivityIndicator size="small" color={c.ink} /> : <Icon name="speaker" color={c.ink} size={17} />}
-              </View>
-            </Pressable>}
-          </View>
-          <View pointerEvents="none" aria-hidden style={[answerHintStyle, { opacity: answerDisabled && !revealing ? 0.55 : 1 }]}>
-            <AnswerToggleLabel label={answerLabel} expanded={answerVisible} pending={revealing} />
+          <View pointerEvents="none" aria-hidden style={[pill, { marginStart: 'auto', flexShrink: 1, backgroundColor: deck.pill, opacity: answerDisabled ? 0.55 : 1 }]}>
+            <AnswerToggleLabel label={answerLabel} expanded={answerVisible} color={deck.detail} />
           </View>
         </View>
       </Panel>
@@ -422,11 +434,14 @@ export function PracticeCard({ id, mode, title, onComplete, header, footer, onEx
     <View style={controlStyles.speechControls}>
       <View ref={guide?.practice} collapsable={guide ? false : undefined} onLayout={guide?.onLayoutChange} style={controlStyles.row}>
         {microphone}
-        <ReviewActionButton result="failure" progress={failureProgress} locked={revealing || dragging || !!guide}
-          disabled={actionsDisabled || evaluation?.success === true} onPress={() => { chooseResult(false); }} />
-        <ReviewActionButton result="success" progress={successProgress} locked={revealing || dragging || !!guide}
-          disabled={actionsDisabled || evaluation?.success === false} onPress={() => { chooseResult(true); }} />
+        <ReviewActionButton result="failure" progress={failureProgress} locked={dragging || !!guide}
+          disabled={locked || evaluation?.success === true} onPress={() => { chooseResult(false); }} />
+        <ReviewActionButton result="success" progress={successProgress} locked={dragging || !!guide}
+          disabled={locked || evaluation?.success === false} onPress={() => { chooseResult(true); }} />
       </View>
+      {!speechReview && !message && <Label aria-hidden style={[controlStyles.retryMessage, { color: c.muted, marginTop: 8, opacity: focused ? 0 : 1 }]}>
+        {t('왼쪽으로 밀면 다시 연습 · 오른쪽으로 밀면 기억함')}
+      </Label>}
       {speechReview?.result === 'retry' && <Label accessibilityLiveRegion="polite" style={[controlStyles.retryMessage, { color: c.muted }]}>
         {speechReview.reason === 'wrong_language'
           ? t('{language}로 인식되지 않았어요. 다시 말해 주세요.', { language: t(languageNames[profile.target_language]) })

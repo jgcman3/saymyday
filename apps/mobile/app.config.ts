@@ -27,6 +27,11 @@ export default (): ExpoConfig => {
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;
   const target = validateEnvironment(environment, url);
   const iosInstallUrl = readInstallUrl(process.env.EXPO_PUBLIC_IOS_INSTALL_URL, 'ios');
+  const supabaseKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ?? '';
+  if (environment === 'production') {
+    if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(supabaseKey)) throw new Error('Production requires a Supabase publishable key');
+    if (iosInstallUrl && new URL(iosInstallUrl).hostname !== 'apps.apple.com') throw new Error('Production sharing requires an App Store URL');
+  }
   const androidInstallUrl = readInstallUrl(process.env.EXPO_PUBLIC_ANDROID_INSTALL_URL, 'android');
   const appIcon = './assets/saymyday-app-icon.png';
   // Disposable local credentials are intentionally exposed only in local app config.
@@ -39,16 +44,16 @@ export default (): ExpoConfig => {
     ios: {
       bundleIdentifier: target.applicationId,
       supportsTablet: true,
-      entitlements: { 'com.apple.developer.applesignin': ['Default'] },
+      usesAppleSignIn: true,
       infoPlist: { ITSAppUsesNonExemptEncryption: false },
     },
     android: { package: target.applicationId, ...(googleServicesFile ? { googleServicesFile } : {}) },
     plugins: [
-      'expo-router', 'expo-secure-store', 'expo-web-browser',
+      'expo-router', 'expo-status-bar', 'expo-secure-store', 'expo-web-browser', 'expo-asset', 'expo-apple-authentication',
       ['expo-localization', { supportedLocales: ['ko', 'en', 'ja', 'ar', 'zh-Hans'] }],
       'expo-notifications',
       ['expo-widgets', { widgets: [{
-        name: 'StudyWidget', displayName: '오늘도 한 문장', description: '오늘의 문장 중 하나를 골라 보여줘요.',
+        name: 'StudyWidget', displayName: '오늘도 한 문장', description: '지금 연습할 문장을 홈 화면에서 확인해요.',
         ios: { supportedFamilies: ['systemSmall', 'systemMedium'] },
       }] }],
       ['expo-audio', { microphonePermission: '말한 내용을 학습할 문장으로 등록하려면 마이크가 필요합니다.', recordAudioAndroid: true }],
@@ -56,7 +61,7 @@ export default (): ExpoConfig => {
     ],
     experiments: { typedRoutes: true },
     extra: {
-      environment, supabaseUrl: url, supabaseKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '', scheme: target.scheme,
+      environment, supabaseUrl: url, supabaseKey, scheme: target.scheme,
       iosInstallUrl, androidInstallUrl,
       androidPushConfigured: Boolean(googleServicesFile),
       eas: { projectId: '71d3f1e8-de5f-4330-84a9-9c979eaf307d' },

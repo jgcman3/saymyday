@@ -8,13 +8,13 @@ insert into auth.users(id, email) values
 
 select ok(not has_function_privilege('anon', 'public.complete_signup(text,text,text,text,text,uuid)', 'execute'), 'onboarding with a nickname requires authentication');
 select ok(to_regprocedure('public.onboard(text,text,text)') is null, 'there is no onboarding endpoint that generates a nickname');
-select ok(not has_function_privilege('anon', 'public.onboard(text,text,text,text,boolean,text,uuid)', 'execute'), 'onboarding from build 18 requires authentication');
+select ok(to_regprocedure('public.onboard(text,text,text,text,boolean,text,uuid)') is null, 'the legacy signup endpoint is absent');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'e3000000-0000-4000-8000-000000000001', true);
 select is((public.complete_signup('ko','en','Asia/Seoul','  하늘  ')).friend_name, '하늘', 'onboarding stores the trimmed nickname');
 select is((public.complete_signup('ja','en','UTC','다른 이름')).friend_name, '하늘', 'retrying onboarding preserves the original nickname');
-select is((public.onboard('ko','en','Asia/Seoul','다른 이름',true)).friend_name, '하늘', 'onboarding from build 18 preserves the same profile');
+select ok(to_regprocedure('public.mark_learning_started()') is null, 'only record_app_entry handles app entry');
 select is((select signup_remaining from public.profiles), 30, 'nickname setup includes the signup allowance');
 
 select set_config('request.jwt.claim.sub', 'e3000000-0000-4000-8000-000000000002', true);

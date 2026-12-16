@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(33);
+select plan(34);
 
 select cmp_ok((select count(*) from public.daily_expressions), '>=', 2000::bigint, 'the initial catalog is loaded');
 
@@ -11,6 +11,14 @@ update public.daily_expressions set active = false;
 insert into public.daily_expressions(slug, topic, ko, en, ja, zh, ar)
 select 'fixture-' || n, 'topic-' || n, '연습 ' || n, 'Practice ' || n, '練習 ' || n, '练习 ' || n, 'تدريب ' || n
 from generate_series(1, 12) n;
+
+select is(
+  (select array[public.daily_expression_text(e,'ko'),public.daily_expression_text(e,'en'),
+    public.daily_expression_text(e,'ja'),public.daily_expression_text(e,'zh'),public.daily_expression_text(e,'ar')]
+    from public.daily_expressions e where e.slug = 'fixture-1'),
+  array['연습 1','Practice 1','練習 1','练习 1','تدريب 1'],
+  'catalog lookup resolves each language from the same expression'
+);
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '22222222-2222-4222-8222-222222222222', true);

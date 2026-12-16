@@ -1,7 +1,19 @@
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import type { ExpressionUsage } from '../../../../packages/contracts';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useAppLanguage } from '../lib/app-language';
 import { Icon } from './icon';
 import { Label, sentenceTypography, usePalette } from './ui';
+
+export function AnswerUsage({ usage, compact = false }: { usage: ExpressionUsage; compact?: boolean }) {
+  const c = usePalette();
+  const { language } = useAppLanguage();
+  if (!usage.tone && !usage.description) return null;
+  return <Label accessibilityLanguage={language} lineBreakStrategyIOS="hangul-word"
+    style={{ marginTop: 5, fontSize: 13, lineHeight: 19, color: compact ? c.muted : c.home.deck.detail }}>
+    {!!usage.tone && <Text style={{ fontWeight: '700' }}>{usage.tone}</Text>}
+    {usage.tone && usage.description ? ' · ' : ''}{usage.description}
+  </Label>;
+}
 
 export function SentenceAnswer({ text, language, visible, centered = false }: {
   text: string; language: string; visible: boolean; centered?: boolean;
@@ -31,15 +43,15 @@ export function AnswerToggle({ expanded, expandedLabel, disabled = false, pendin
   </Pressable>;
 }
 
-export function AnswerToggleLabel({ label, expanded, pending = false, compact = false }: {
-  label: string; expanded: boolean; pending?: boolean; compact?: boolean;
+export function AnswerToggleLabel({ label, expanded, pending = false, compact = false, color }: {
+  label: string; expanded: boolean; pending?: boolean; compact?: boolean; color?: string;
 }) {
   const c = usePalette();
   return <>
-    <Label numberOfLines={1} style={{ flexShrink: 1, fontSize: compact ? 12 : 14, lineHeight: compact ? 18 : 20, fontWeight: '600' }}>{label}</Label>
-    {pending ? <ActivityIndicator size="small" color={c.muted} />
+    <Label numberOfLines={1} style={{ flexShrink: 1, color: color ?? c.ink, fontSize: compact ? 12 : 13, lineHeight: compact ? 18 : 20, fontWeight: '600' }}>{label}</Label>
+    {pending ? <ActivityIndicator size="small" color={color ?? c.muted} />
       : <View style={{ transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }}>
-        <Icon name="chevron" size={compact ? 13 : 15} color={c.muted} />
+        <Icon name="chevron" size={compact ? 13 : 15} color={color ?? c.muted} />
       </View>}
   </>;
 }

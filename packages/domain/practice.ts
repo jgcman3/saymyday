@@ -32,13 +32,8 @@ export function classifyCard<T extends ReviewableCard>(card: T, history: readonl
   return { card, study, group, practicedToday, scheduled, due: scheduled && !practicedToday };
 }
 
-export function classifyCards<T extends ReviewableCard>(cards: readonly T[], events: readonly (StudyEvent & { card_id: string })[], today: string) {
-  const byCard = indexStudyEvents(events);
-  return cards.map(card => classifyCard(card, byCard.get(card.id) ?? [], today));
-}
-
 export type ClassifiedCard<T extends ReviewableCard = ReviewableCard> = ReturnType<typeof classifyCard<T>>;
-export function inGroup(item: ClassifiedCard, group: PracticeGroup) {
+function inGroup(item: ClassifiedCard, group: PracticeGroup) {
   return group === 'all' || (group === 'due' ? item.due : item.group === group);
 }
 function compareKey(a: string, b: string) { return a < b ? -1 : a > b ? 1 : 0; }

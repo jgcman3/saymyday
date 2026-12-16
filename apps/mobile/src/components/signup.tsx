@@ -25,8 +25,8 @@ const discoveryOptions = [
 ] as const;
 const outcomes = [
   { icon: 'speechBubble', color: '#F2AD8D', title: '바로 써먹는 외국어 문장', detail: '우연히 만난 외국인과도 편하게 이야기를 나눠요.' },
-  { icon: 'flame', color: '#C3D1AF', title: '매일 한 문장 말하는 습관', detail: '하루를 마무리하며 오늘 쓴 말 한 문장을 떠올려요.' },
-  { icon: 'sparkles', color: '#D9C8EA', title: '외국어로 말하는 자신감', detail: '필요한 순간에 먼저 한마디 건넬 수 있어요.' },
+  { icon: 'flame', color: '#F8C8A7', title: '매일 한 문장 말하는 습관', detail: '하루를 마무리하며 오늘 쓴 말 한 문장을 떠올려요.' },
+  { icon: 'sparkles', color: '#FFE0C7', title: '외국어로 말하는 자신감', detail: '필요한 순간에 먼저 한마디 건넬 수 있어요.' },
 ] as const;
 const steps = ['nickname', 'source', 'target', 'discovery', 'goal', 'reminder', 'widget', 'invite'] as const;
 type Step = typeof steps[number];
@@ -34,8 +34,8 @@ type Step = typeof steps[number];
 function Option({ title, selected, onPress, radio = false }: { title: string; selected?: boolean; onPress(): void; radio?: boolean }) {
   const c = usePalette();
   return <Pressable accessibilityRole={radio ? 'radio' : 'button'} accessibilityState={radio ? { checked: !!selected } : undefined}
-    onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 49,
-      paddingHorizontal: 14, paddingVertical: 8, borderRadius: 15,
+    onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52,
+      paddingHorizontal: 18, paddingVertical: 8, borderRadius: 20,
       backgroundColor: selected ? c.selected : c.card, opacity: pressed ? 0.6 : 1 })}>
     <Label style={{ flex: 1, fontWeight: selected ? '700' : '500' }}>{title}</Label>
     <Icon name={selected ? 'check' : 'chevron'} size={17} color={selected ? c.ink : c.muted} />
@@ -57,7 +57,7 @@ export function Signup({ userId, refresh }: { userId: string; refresh(): Promise
   const back = <Button title={t('돌아가기')} secondary disabled={busy} onPress={() => go(steps[index - 1])} />;
   const displayName = nickname.trim();
   const hasInviteInput = Boolean(inviteInput.trim());
-  const inputStyle = { minHeight: 54, paddingHorizontal: 16, borderWidth: 1, borderRadius: 14, fontSize: 17,
+  const inputStyle = { minHeight: 54, paddingHorizontal: 16, borderWidth: 0, borderRadius: 17, fontSize: 17,
     color: c.ink, borderColor: c.border, backgroundColor: c.card };
 
   function go(next: Step) { setMessage(''); setStep(next); }

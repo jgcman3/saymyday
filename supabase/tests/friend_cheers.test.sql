@@ -21,8 +21,8 @@ insert into public.friend_reactions(sender_id, recipient_id, day, reaction, sent
 select ok(not has_function_privilege('anon', 'public.send_friend_cheer(uuid)', 'execute'), 'guests cannot send cheers');
 select ok(not has_function_privilege('anon', 'public.today_friend_cheers()', 'execute'), 'cheers require an authenticated recipient');
 select ok(not has_table_privilege('authenticated', 'public.friend_reactions', 'select'), 'received cheers are available through a scoped function');
-select ok(not has_function_privilege('service_role', 'public.claim_friend_reaction(uuid,uuid,text)', 'execute'), 'legacy push dispatch is disabled');
-select ok(not has_function_privilege('authenticated', 'public.register_friend_push_token(text,text)', 'execute'), 'cheers need no notification registration');
+select ok(to_regprocedure('public.claim_friend_reaction(uuid,uuid,text)') is null, 'legacy push dispatch is removed');
+select ok(to_regprocedure('public.register_friend_push_token(text,text)') is null and to_regprocedure('public.unregister_friend_push_token(text)') is null and to_regclass('public.friend_push_devices') is null, 'cheers have no separate push token storage');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'f6000000-0000-4000-8000-000000000002', true);

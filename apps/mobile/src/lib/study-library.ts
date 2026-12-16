@@ -16,13 +16,30 @@ export function buildStudyCatalog(cards: readonly Card[], history: StudyHistory,
     groups[item.group].push(item);
     if (item.group === '1-day' || item.scheduled) canReplay = true;
   }
-  return { groups, canReplay };
+  return { groups, canReplay, history, today };
 }
 
 export type QueueGroup = PracticeGroup | 'today-replay';
 
-export function buildStudyQueue(catalog: ReturnType<typeof buildStudyCatalog>, group: QueueGroup,
-  catalogHistory: StudyHistory, history: StudyHistory, today: string) {
+type Catalog = ReturnType<typeof buildStudyCatalog>;
+
+export function todayReviewCounts(catalog: Catalog, history: StudyHistory) {
+  let completed = 0;
+  let total = 0;
+  for (const item of catalog.groups.all) {
+    if (!item.scheduled) continue;
+    total++;
+    // Immutable history arrays are shared for every card that has not changed.
+    const attempts = history.get(item.card.id);
+    const practiced = attempts === catalog.history.get(item.card.id)
+      ? item.practicedToday : attempts?.some(event => event.day === catalog.today);
+    if (practiced) completed++;
+  }
+  return { completed, total };
+}
+
+export function buildStudyQueue(catalog: Catalog, group: QueueGroup, history: StudyHistory) {
+  const { history: catalogHistory, today } = catalog;
   const items = group === 'due' || group === 'today-replay' ? catalog.groups.all : catalog.groups[group];
   const current = history === catalogHistory ? items : items.map(item => {
     const updated = history.get(item.card.id);

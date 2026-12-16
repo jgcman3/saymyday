@@ -4,6 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import { useAppLanguage } from '../lib/app-language';
 import { useApp } from '../lib/state';
 import { api } from '../lib/supabase';
+import { clearAnswerAudio } from '../lib/answer-audio';
 import { Button, Label, Panel, Screen, styles } from '../components/ui';
 export default function DeleteCards() {
   const { id, all } = useLocalSearchParams<{ id?: string; all?: string }>();
@@ -22,6 +23,7 @@ export default function DeleteCards() {
     request.current ??= randomUUID();
     try {
       await api({ action: 'delete', requestId: request.current, ...(deleteAll ? { all: true } : { cardId: id }) });
+      if (profile) clearAnswerAudio(profile.id, deleteAll ? undefined : id);
       await refresh();
       if (mounted.current) router.replace('/(tabs)/cards');
     } catch {

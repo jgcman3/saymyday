@@ -6,7 +6,7 @@
 | --- | --- |
 | 환경별 프로젝트 식별자·앱 ID·딥링크 | `config/environments.json` (비밀값 없음) |
 | 외부 AI API 키·모델·음성 설정 | 각 Supabase 프로젝트의 Edge Function Secrets |
-| Google·Apple OAuth 자격증명 | 각 Supabase 프로젝트의 Auth Provider 설정. 로그인 서비스가 직접 사용하는 값으로 앱/함수에 복제하지 않음 |
+| Google OAuth 자격증명과 Apple 앱 식별자 | 각 Supabase 프로젝트의 Auth Provider 설정. 로그인 서비스가 직접 사용하는 값으로 앱/함수에 복제하지 않음 |
 | 앱의 공개 URL·공개 키 | EAS `development` / `production` 환경 |
 | 로컬 서버 비밀값 | `supabase/.env.local` (Git 제외) |
 | 로컬 앱의 공개값 | `apps/mobile/.env.local` (Git 제외) |
@@ -41,14 +41,14 @@ EAS `beta` 프로필은 개발 Supabase를 사용하는 스토어 서명 빌드�
 | 입력 위치 | 값 |
 | --- | --- |
 | Supabase Auth의 Redirect URLs | `saymyday-dev://auth/callback` |
-| Google의 승인된 리디렉션 URI와 Apple의 Return URL | `https://<project-ref>.supabase.co/auth/v1/callback` |
-| Apple Services ID의 Domains and Subdomains | `<project-ref>.supabase.co` |
+| Google의 승인된 리디렉션 URI | `https://<project-ref>.supabase.co/auth/v1/callback` |
+| Supabase Apple의 Client IDs | `com.saymyday.app.dev` |
 
 1. Supabase에서 개발 프로젝트를 만들고 대시보드의 Project URL과 Publishable key를 확인한다. Auth의 URL 설정에 앱 리디렉션 주소를 추가한다. [Supabase 리디렉션 설정](https://supabase.com/docs/guides/auth/redirect-urls)
 2. Google Auth Platform에서 웹 애플리케이션 OAuth 클라이언트를 만든다. 위 승인된 리디렉션 URI를 추가하고 Google Client ID와 Client Secret을 Supabase의 Google 로그인 설정에 입력한다. 테스트 모드에서는 필요한 테스트 계정을 추가한다. [Supabase Google 로그인 설정](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
-3. Apple Developer에서 `com.saymyday.app.dev`에 Sign in with Apple을 켜고, 연결된 Services ID를 만든다. 위 도메인과 Return URL을 등록한 뒤 `.p8` 서명 키로 생성한 Client Secret과 Services ID를 Supabase의 Apple 로그인 설정에 입력한다. TestFlight 업로드에는 같은 번들 ID의 App Store Connect 앱 레코드를 사용한다. [Supabase Apple 로그인 설정](https://supabase.com/docs/guides/auth/social-sign-in/auth-apple) · [App Store Connect 앱 등록](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/)
+3. 아래 [Apple 로그인](#apple-로그인) 절차로 개발용 Apple 공급자를 켠다. TestFlight 업로드에는 같은 번들 ID의 [App Store Connect 앱 레코드](https://developer.apple.com/help/app-store-connect/create-an-app-record/add-a-new-app/)를 사용한다.
 
-개발 Project URL과 Publishable key를 EAS `development` 환경에 연결한 뒤, 개발 Supabase에 마이그레이션과 Edge Function을 적용한다. 음성 등록·평가와 정답 듣기 검증에는 개발 프로젝트의 Edge Function Secrets에 AI 설정을 등록한다. OAuth 비밀값과 Apple `.p8` 키는 제공자 대시보드와 개발자의 비밀값 저장소에서 관리한다.
+개발 Project URL과 Publishable key를 EAS `development` 환경에 연결한 뒤, 개발 Supabase에 마이그레이션과 Edge Function을 적용한다. 음성 등록·평가와 정답 듣기 검증에는 개발 프로젝트의 Edge Function Secrets에 AI 설정을 등록한다. Google OAuth 비밀값은 제공자 대시보드와 개발자의 비밀값 저장소에서 관리한다.
 
 로컬 테스트 설정이 있는 작업 사본에서 베타를 빌드할 때는 앱 설정을 평가하기 전에 EAS 개발 환경 변수를 불러온다. 첫 빌드에서 iOS 배포 서명 정보가 필요하면 Apple Developer 계정으로 로그인하고 배포 인증서와 프로비저닝 프로파일을 연결한다.
 
@@ -64,6 +64,22 @@ npx --yes eas-cli@latest env:exec development 'APP_ENV=development npx --yes eas
 클라우드 설정 완료 시 확인: 서로 다른 Auth 사용자 풀, provider별 callback URL, 개인 정보 없는 개발 테스트 데이터, 개발 앱의 운영 URL 거부, 운영 fixture 거부, 키 교체 후 함수 재실행, 환경별 비용 알림. 실제 키 값은 문서나 대화에 붙이지 않는다.
 
 음성 인식에는 `gpt-transcribe`, 번역과 말하기 판정에는 `gpt-6-luna`, 정답 듣기에는 `gpt-realtime-2.1-mini`를 사용한다. 로컬은 `supabase/.env.local`을 읽고 개발·운영은 각 Supabase 프로젝트의 Edge Function Secrets를 읽는다. 원본 녹음은 인식 요청에만 전달하며 새로 합성한 정답 음성은 비공개 Storage에 WAV로 저장한다. Realtime으로 전환할 때는 WAV 사용을 허용하는 `202612160001_realtime_answer_audio.sql`을 서버 함수와 함께 배포한다.
+
+## Apple 로그인
+
+iOS에서 Apple 공식 버튼을 누르면 시스템 인증 창이 열린다. 앱은 요청마다 일회용 값(nonce)을 생성하고 SHA-256 해시를 Apple에 전달한다. Supabase는 `signInWithIdToken`에서 원래 값과 Apple ID 토큰을 검증한다. 가입과 재로그인에는 기존 Supabase 세션 처리를 사용한다. Google은 기존 웹 OAuth와 PKCE를 유지한다.
+
+| 설정 | 개발·TestFlight beta | 운영 |
+| --- | --- | --- |
+| Apple App ID의 Bundle ID 및 Supabase Apple Client IDs | `com.saymyday.app.dev` | `com.saymyday.app` |
+| Apple 공급자 | 켬 | 켬 |
+| Secret Key (for OAuth) | 비워 둠 | 비워 둠 |
+| Skip nonce checks | 끔 | 끔 |
+
+1. [Apple Developer → Identifiers](https://developer.apple.com/account/resources/identifiers/list)에서 해당 앱의 Sign in with Apple 기능을 켜고, 이 권한이 포함된 프로비저닝 프로파일로 빌드한다. 위젯의 번들 ID는 등록하지 않는다.
+2. 각 Supabase 프로젝트의 Authentication → Sign In / Providers → Apple에서 위 값을 저장한다. [Supabase Apple 로그인](https://supabase.com/docs/guides/auth/social-sign-in/auth-apple)에서 설명하는 네이티브 전용 인증에는 웹용 Services ID, Return URL, OAuth 시크릿 발급 및 갱신이 필요 없다.
+3. 운영 프로젝트를 만들면 `config/environments.json`의 `production.projectRef`에 Reference ID를 넣고 EAS production에 해당 프로젝트 URL과 공개 키를 등록한다.
+4. [Expo Apple 인증](https://docs.expo.dev/versions/v58.0.0/sdk/apple-authentication/) 모듈을 포함한 새 iOS 빌드를 설치한다. Expo Go에서는 앱 전용 번들 ID를 사용할 수 없어 테스트 계정 흐름을 유지한다. 실제 iPhone에서 취소, 이메일 가리기, 첫 로그인과 닉네임 등록, 로그아웃 후 재로그인, 앱 재실행 후 세션 유지를 확인한다.
 
 ## 학습 알림
 

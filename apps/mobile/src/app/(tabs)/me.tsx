@@ -6,36 +6,36 @@ import { useApp } from '../../lib/state';
 import { useAppLanguage } from '../../lib/app-language';
 import { languageNames } from '../../lib/language-names';
 import { translateMilestone } from '../../lib/translation';
-import { supabase } from '../../lib/supabase';
-import { StreakOrnament } from '../../components/achievement-ornaments';
-import { LegalLinks } from '../../components/legal-links';
-import { Label, Panel, Screen, usePalette } from '../../components/ui';
-import { Icon, type IconName } from '../../components/icon';
-import { streakProgress, streakTitleProgress } from '../../../../../packages/domain/progress';
+import { Label, Panel, Screen, styles, usePalette } from '../../components/ui';
+import { Icon } from '../../components/icon';
+import { goalProgress, streakProgress, streakTitleProgress } from '../../../../../packages/domain/progress';
 
 const installUrl: string | undefined = Platform.select({
   ios: Constants.expoConfig?.extra?.iosInstallUrl,
   android: Constants.expoConfig?.extra?.androidInstallUrl,
 });
 
-function MenuRow({ title, detail, icon, onPress }: { title: string; detail?: string; icon: IconName; onPress(): void }) {
+function MenuRow({ title, detail, onPress }: { title: string; detail?: string; onPress(): void }) {
   const c = usePalette();
   return <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail} onPress={onPress}
     style={({ pressed }) => [layout.menuRow, { opacity: pressed ? 0.5 : 1 }]}>
-    <Icon name={icon} color={c.ink} size={20} />
-    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-      <Label style={{ fontSize: 15 }}>{title}</Label>
-      {!!detail && <Label style={{ fontSize: 12, lineHeight: 17, color: c.muted }}>{detail}</Label>}
+    <Label style={{ fontSize: 15, fontWeight: '600', flexShrink: 1 }}>{title}</Label>
+    <View style={{ flex: 1, alignItems: 'flex-end' }}>
+      {!!detail && <Label style={{ fontSize: 12, lineHeight: 17, textAlign: 'right', color: c.muted }}>{detail}</Label>}
     </View>
-    <Icon name="chevron" color={c.muted} size={17} />
+    <Icon name="chevron" color={c.muted} size={15} />
   </Pressable>;
 }
+
 export default function Me() {
-  const { profile, daily, today } = useApp(); const c = usePalette(); const [error, setError] = useState('');
+  const { profile, daily, today, catalog, peak } = useApp();
+  const c = usePalette();
+  const [error, setError] = useState('');
   const { language, t } = useAppLanguage();
-  const { longest } = streakProgress(daily.map(day => day.day), today);
-  const { currentTitle, displayTitle } = streakTitleProgress(longest);
-  const title = translateMilestone(language, displayTitle);
+  const { current, longest } = streakProgress(daily.map(day => day.day), today);
+  const { currentLevel } = goalProgress(catalog.groups.remembered.length, peak);
+  const title = translateMilestone(language, streakTitleProgress(longest).displayTitle);
+  const divider = <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.border }} />;
   async function shareApp(link: string) {
     setError('');
     try {
@@ -44,60 +44,48 @@ export default function Me() {
   }
 
   return <Screen>
-    <Panel style={layout.profilePanel}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <View accessible accessibilityLabel={`${t('연속 학습 칭호')}, ${title}`}
-          style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {currentTitle ? <StreakOrnament days={currentTitle.days} size={36} /> :
-            <View style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="flame" size={19} color={c.muted} />
-            </View>}
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-            <Label style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>{t('연속 학습 칭호')}</Label>
-            <Label style={{ fontSize: 18, lineHeight: 25, fontWeight: '700' }}>{title}</Label>
-          </View>
-        </View>
-        {profile?.friend_name && <View accessible accessibilityLabel={`${t('닉네임')}, ${profile.friend_name}`}
-          style={{ alignItems: 'flex-end', flexShrink: 1, maxWidth: '44%', gap: 2 }}>
-          <Label style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>{t('닉네임')}</Label>
-          <Label style={{ fontSize: 17, lineHeight: 25, fontWeight: '700', textAlign: 'right' }}>{profile.friend_name}</Label>
-        </View>}
+    <View style={layout.heading}>
+      <Label accessibilityRole="header" style={styles.title}>{t('마이')}</Label>
+      {!!profile?.friend_name && <Label accessibilityLabel={`${t('닉네임')}, ${profile.friend_name}`}
+        style={[layout.name, { backgroundColor: c.card }]}>{profile.friend_name}</Label>}
+    </View>
+    <Panel style={{ gap: 5 }}>
+      <Label style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>{t('연속 학습 칭호')}</Label>
+      <View style={layout.streak}>
+        <Label accessibilityLabel={t('연속 {days}일', { days: current })}
+          style={{ fontSize: 29, lineHeight: 38, fontWeight: '700' }}>{t('{days}일', { days: current })}</Label>
+        <Label style={[layout.name, { backgroundColor: c.selected }]}>{title}</Label>
+        {profile && <Label style={{ marginStart: 'auto', fontSize: 13, fontWeight: '600' }}>
+          {t(languageNames[profile.source_language])} → {t(languageNames[profile.target_language])}
+        </Label>}
       </View>
-      <View style={{ height: 1, backgroundColor: c.border }} />
-      <Label style={{ color: c.muted, fontSize: 12, fontWeight: '600', letterSpacing: 1 }}>{t('내 언어')}</Label>
-      {profile && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}><Label style={{ fontSize: 22, fontWeight: '600', lineHeight: 30 }}>{t(languageNames[profile.source_language])}</Label><Icon name="arrow" color={c.muted} size={20} /><Label style={{ fontSize: 22, fontWeight: '600', lineHeight: 30 }}>{t(languageNames[profile.target_language])}</Label></View>}
-      <Label style={{ fontSize: 12, color: c.muted }}>{t('학습 기준 시간대')} · {profile?.timezone}</Label>
     </Panel>
     <Panel style={layout.menuPanel}>
-      <MenuRow title={t('친구')} icon="user" onPress={() => router.push('/friends')} />
+      <MenuRow title={t('친구')} onPress={() => router.push('/friends')} />
       {installUrl && <>
-        <View style={{ height: 1, backgroundColor: c.border }} />
-        <MenuRow title={t('앱 공유하기')} detail={t('친구에게 초대 코드도 함께 알려 주세요.')}
-          icon="arrow" onPress={() => void shareApp(installUrl)} />
+        {divider}
+        <MenuRow title={t('앱 공유하기')} detail={t('친구에게 초대 코드도 함께 알려 주세요.')} onPress={() => void shareApp(installUrl)} />
       </>}
-      <View style={{ height: 1, backgroundColor: c.border }} />
-      <MenuRow title={t('목표 지도')} icon="flag" onPress={() => router.push('/goals')} />
-      <View style={{ height: 1, backgroundColor: c.border }} />
-      <MenuRow title={t('연속 지도')} icon="flame" onPress={() => router.push('/streak-map')} />
-      <View style={{ height: 1, backgroundColor: c.border }} />
-      <MenuRow title={t('학습 가이드')} icon="cards" onPress={() => router.push('/learning-guide')} />
-      <View style={{ height: 1, backgroundColor: c.border }} />
-      <MenuRow title={t('복습 단계 가이드')} icon="retry" onPress={() => router.push('/review-guide')} />
-      <View style={{ height: 1, backgroundColor: c.border }} />
-      <MenuRow title={t('모든 문장 삭제')} icon="trash" onPress={() => router.push({ pathname: '/delete-cards', params: { all: 'true' } })} />
-      <View style={{ height: 1, backgroundColor: c.border }} />
-      <MenuRow title={t('로그아웃')} icon="logout" onPress={() => { void supabase.auth.signOut().then(({ error }) => { if (error) setError(t('로그아웃하지 못했어요. 다시 시도해 주세요.')); }); }} />
+      {divider}
+      <MenuRow title={t('목표 지도')} detail={t('레벨{level}', { level: currentLevel })} onPress={() => router.push('/goals')} />
+      {divider}
+      <MenuRow title={t('연속 지도')} detail={t('최장 연속 {days}일', { days: longest })} onPress={() => router.push('/streak-map')} />
     </Panel>
     <Panel style={layout.menuPanel}>
-      <MenuRow title={t('계정 탈퇴')} icon="trash" onPress={() => router.push('/delete-account')} />
+      <MenuRow title={t('학습 가이드')} onPress={() => router.push('/learning-guide')} />
+      {divider}
+      <MenuRow title={t('복습 단계 가이드')} onPress={() => router.push('/review-guide')} />
+      {divider}
+      <MenuRow title={t('계정 관리')} onPress={() => router.push('/account')} />
     </Panel>
-    <LegalLinks />
-    {!!error && <Label>{error}</Label>}
+    {!!error && <Label accessibilityRole="alert">{error}</Label>}
   </Screen>;
 }
 
 const layout = StyleSheet.create({
-  profilePanel: { paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
-  menuPanel: { paddingHorizontal: 16, paddingVertical: 4, gap: 0 },
-  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingVertical: 4 },
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 44 },
+  name: { overflow: 'hidden', borderRadius: 16, paddingHorizontal: 11, paddingVertical: 5, fontSize: 12, lineHeight: 17, fontWeight: '600', maxWidth: '64%' },
+  streak: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  menuPanel: { paddingHorizontal: 17, paddingVertical: 3, gap: 0 },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 50, paddingVertical: 7 },
 });

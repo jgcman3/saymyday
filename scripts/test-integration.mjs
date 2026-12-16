@@ -38,6 +38,24 @@ try {
   };
   const anonymousRecording = await fetch(`${env.API_URL}/functions/v1/api`, { method: 'POST', body: recording(), headers: { apikey: env.ANON_KEY } });
   assert.equal(anonymousRecording.status, 401);
+  const speech = recording();
+  speech.set('action', 'speech');
+  for (const body of [recording(), speech, { action: 'preview', source: '테스트' }, { action: 'listen', cardId: crypto.randomUUID() }]) {
+    const denied = await one.functions.invoke('api', { body });
+    assert.equal(denied.error?.context?.status, 403);
+    assert.equal((await denied.error.context.json()).error, 'ai_consent_required');
+  }
+  assert.ifError((await one.rpc('set_ai_consent', { p_version: 1, p_allow: true })).error);
+  const offer = await two.rpc('today_expressions');
+  assert.ifError(offer.error);
+  assert.equal(offer.data.expressions.length, 10);
+  const example = await two.rpc('save_daily_expressions', {
+    p_day: offer.data.day, p_target_language: offer.data.targetLanguage, p_ids: [offer.data.expressions[0].id],
+  });
+  assert.ifError(example.error);
+  assert.ifError((await two.rpc('advance_starter', { p_step: 0, p_finish: true })).error);
+  const starter = await two.from('profiles').select('ai_consent_version,starter_step,onboarding_welcome_pending').single();
+  assert.deepEqual(starter.data, { ai_consent_version: null, starter_step: null, onboarding_welcome_pending: true });
   const fixtureRecording = await one.functions.invoke('api', { body: recording() });
   assert.equal(fixtureRecording.error?.context?.status, 503);
   assert.equal((await fixtureRecording.error.context.json()).error, 'stt_not_configured');
@@ -46,21 +64,31 @@ try {
   assert.equal((await registrationStatus(one)).signup_remaining, 30);
   const preview = await one.functions.invoke('api', { body: { action: 'preview', source: '커피 한 잔 주세요.' } });
   assert.ifError(preview.error); assert.equal(preview.data.answer, 'Could I have a coffee, please?');
+  assert.equal(preview.data.usage.length, 1 + preview.data.alternatives.length);
+  assert.ok(preview.data.usage.every(item => item.tone && item.description));
   const request = crypto.randomUUID();
   const saved = await Promise.all(Array.from({ length: 5 }, () => one.rpc('save_card', { p_preview: preview.data.token, p_request: request })));
   saved.forEach(s => assert.ifError(s.error));
   assert.equal(new Set(saved.map(s => s.data)).size, 1);
   const cardId = saved[0].data;
+  const stored = await one.from('card_variants').select('answer_usage').eq('id', cardId).single();
+  assert.ifError(stored.error);
+  assert.deepEqual(stored.data.answer_usage, preview.data.usage[0]);
   assert.equal((await registrationStatus(one)).registered, 1);
-  assert.equal((await two.from('card_variants').select('*')).data.length, 0);
+  assert.equal((await two.from('card_variants').select('*').eq('id', cardId)).data.length, 0);
   assert.ok((await two.rpc('expose_answer', { p_card: cardId })).error);
   assert.ifError((await one.rpc('expose_answer', { p_card: cardId })).error);
   const eventId = crypto.randomUUID();
-  for (let i = 0; i < 2; i++) assert.ifError((await one.rpc('record_study', { p_card: cardId, p_event: eventId, p_success: true })).error);
+  for (let i = 0; i < 2; i++) {
+    const attempt = await one.rpc('record_study_event', { p_card: cardId, p_event: eventId, p_success: true, p_spoken: true }).single();
+    assert.ifError(attempt.error);
+    assert.equal(attempt.data.id, eventId);
+    assert.equal(attempt.data.exposed, true);
+    assert.equal(attempt.data.spoken, true);
+  }
   const events = await one.from('study_events').select('*');
   assert.equal(events.data.length, 1); assert.equal(events.data[0].exposed, true);
-  const projection = await one.functions.invoke('api', { body: { action: 'progress', cardId } });
-  assert.ifError(projection.error); assert.deepEqual(projection.data.memoryDays, []);
+  assert.equal((await one.functions.invoke('api', { body: { action: 'progress', cardId } })).error?.context?.status, 400);
   assert.ifError((await admin.from('profiles').update({ signup_remaining: 0 }).eq('id', users[0])).error);
   const previews = await admin.from('translation_previews').insert(Array.from({ length: 9 }, (_, i) => ({ user_id: users[0], source: `문장 ${i}`, answer: `Phrase ${i}`, target_language: 'en' }))).select('id');
   assert.ifError(previews.error);
@@ -91,7 +119,13 @@ try {
   const claims = await Promise.all([claimOne, claimTwo].map(lease => admin.rpc('claim_audio', { p_user: users[0], p_card: cardId, p_lease: lease })));
   claims.forEach(c => assert.ifError(c.error));
   assert.equal(claims[0].data.lease_id, claims[1].data.lease_id);
-  console.log('Integration PASS: authenticated preview, daily quota races, same-day streak unlock, quota preview guard, isolation, first-answer exposure, idempotent event, server projection, single audio lease.');
+  assert.ifError((await one.rpc('set_ai_consent', { p_version: 1, p_allow: false })).error);
+  const revoked = await one.functions.invoke('api', { body: { action: 'listen', cardId } });
+  assert.equal(revoked.error?.context?.status, 403);
+  const history = await one.from('study_events').select('id,exposed').eq('id', eventId).single();
+  assert.ifError(history.error);
+  assert.deepEqual(history.data, { id: eventId, exposed: true });
+  console.log('Integration PASS: consent and withdrawal, authenticated preview, daily quota races, same-day streak unlock, quota preview guard, isolation, first-answer exposure, idempotent event, post-withdrawal history, single audio lease.');
 } finally {
   for (const id of users) { const result = await admin.auth.admin.deleteUser(id); assert.ifError(result.error); }
 }

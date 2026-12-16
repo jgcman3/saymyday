@@ -7,6 +7,7 @@ import type { SpeechReview } from '../../../../packages/contracts';
 import { api } from '../lib/supabase';
 import { startBrowserRecording } from '../lib/browser-recording';
 import { registrationLimitReached } from '../lib/creation-input';
+import { useAiConsent } from '../lib/ai-consent';
 import { useAppLanguage } from '../lib/app-language';
 import type { MessageKey } from '../lib/translation';
 import { StudyControlButton } from './study-control-button';
@@ -36,19 +37,20 @@ function recordingErrorMessage(error: unknown, uploading: boolean, reviewing: bo
 
 export function SpeechRecorder({
   disabled, locked = false, onText, onBusy, onError, reviewCardId, onReview,
-  consumeAutoStart, suspended = false, guideText, inControlRow = false,
+  consumeAutoStart, showHint = false, suspended = false, guideText, inControlRow = false,
 }: {
   reviewCardId?: string; onReview?(review: SpeechReview): void;
   disabled: boolean; locked?: boolean; onText?(text: string): void; onBusy?(busy: boolean): void; onError(message: string): void;
-  consumeAutoStart?(): boolean; suspended?: boolean; guideText?: string; inControlRow?: boolean;
+  consumeAutoStart?(): boolean; showHint?: boolean; suspended?: boolean; guideText?: string; inControlRow?: boolean;
 }) {
   const { t } = useAppLanguage();
+  const { request } = useAiConsent();
   const blocked = disabled || locked || suspended;
   const recorder = useAudioRecorder(options);
   const current = useRef<Capture | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
-  const callbacks = useRef({ onText, onBusy, onError, onReview, blocked, t });
-  useEffect(() => { callbacks.current = { onText, onBusy, onError, onReview, blocked, t }; }, [onText, onBusy, onError, onReview, blocked, t]);
+  const callbacks = useRef({ onText, onBusy, onError, onReview, blocked, t, request });
+  useEffect(() => { callbacks.current = { onText, onBusy, onError, onReview, blocked, t, request }; }, [onText, onBusy, onError, onReview, blocked, t, request]);
 
   const finish = useCallback(async (capture: Capture) => {
     if (!capture.stop || capture.stopping) return;
@@ -126,6 +128,7 @@ export function SpeechRecorder({
     current.current = capture;
     setPhase('preparing'); callbacks.current.onBusy?.(true); callbacks.current.onError('');
     try {
+      if (!await callbacks.current.request() || capture.cancelled) return;
       if (Platform.OS === 'web') {
         if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('unavailable');
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -188,6 +191,9 @@ export function SpeechRecorder({
       accessibilityLabel={buttonLabel}
       accessibilityHint={phase === 'idle' ? guideText ?? t(instruction) : undefined}
       disabled={disabled || suspended || phase === 'preparing' || processing} locked={locked} onPress={toggleRecording} />
+    {showHint && !suspended && <Label accessibilityLiveRegion="polite" style={styles.hint}>
+      {recording || processing ? buttonLabel : t('한 번 눌러 시작하고, 다시 눌러 마쳐요.')}
+    </Label>}
   </View>;
 }
 
@@ -195,7 +201,8 @@ const styles = StyleSheet.create({
   recorder: { alignItems: 'center', maxWidth: 280, gap: 8 },
   centeredRecorder: { alignSelf: 'center', width: '82%' },
   rowRecorder: { flex: 1, minWidth: 0 },
-  creationRecorder: { paddingVertical: 8 },
+  creationRecorder: { paddingVertical: 8, gap: 16 },
+  hint: { fontSize: 13, lineHeight: 20, opacity: 0.75, textAlign: 'center' },
   guide: { width: '100%', maxWidth: 290, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 5,
     borderRadius: 14, borderWidth: 1, borderColor: '#A85A3D', backgroundColor: '#FFF2EA' },
   guideTail: { position: 'absolute', bottom: -6, left: '50%', marginLeft: -5, width: 10, height: 10,

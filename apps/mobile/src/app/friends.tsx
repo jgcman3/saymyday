@@ -1,7 +1,8 @@
+import { JourneyArt } from '../components/journey-art';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from 'react-native';
 import { Redirect, router, useIsFocused } from 'expo-router';
-import { friendCheer, type FriendSummary } from '../../../../packages/contracts';
+import type { FriendSummary } from '../../../../packages/contracts';
 import { goalProgress, streakTitleProgress } from '../../../../packages/domain/progress';
 import { FriendAvatar } from '../components/friend-avatar';
 import { Icon } from '../components/icon';
@@ -52,17 +53,14 @@ function FriendList({ today }: { today: string }) {
     load();
   }
 
-  return <Screen onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/me')}>
-    <View style={friendStyles.header}>
-      <View style={friendStyles.heading}>
-        <Label accessibilityRole="header" style={styles.title}>{t('친구')}</Label>
-        {friends && <Label style={styles.subtitle}>{t('{count}명', { count: friends.length })}</Label>}
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('친구 초대')} onPress={() => router.push('/friend-invite')}
-        style={({ pressed }) => [friendStyles.inviteButton, { backgroundColor: c.ink, opacity: pressed ? 0.7 : 1 }]}>
-        <Icon name="plus" size={22} color={c.background} />
-      </Pressable>
-    </View>
+  return <Screen headerTitle={t('친구')} onBack={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/me')}>
+    <JourneyArt scene="friends" />
+    <Pressable accessibilityRole="button" onPress={() => router.push('/friend-invite')}
+      style={({ pressed }) => [friendStyles.inviteButton, { backgroundColor: c.card, opacity: pressed ? 0.7 : 1 }]}>
+      <Icon name="plus" size={17} color={c.ink} />
+      <Label style={{ fontSize: 15, fontWeight: '600' }}>{t('친구 초대')}</Label>
+      {friends && <Label style={styles.subtitle}>· {t('{count}명', { count: friends.length })}</Label>}
+    </Pressable>
     {failed && <Panel>
       <Label accessibilityRole="alert">{t('친구 목록을 불러오지 못했어요.')}</Label>
       <Button title={t('다시 시도')} secondary onPress={load} />
@@ -127,23 +125,21 @@ function FriendRow({ friend, divider, onReactionComplete }: {
     <View style={friendStyles.row}>
       <View accessible accessibilityLabel={description}
         style={friendStyles.info}>
-        <FriendAvatar friend={friend} size={26} active={friend.studied_today} />
+        <FriendAvatar friend={friend} size={32} active={friend.studied_today} />
         <View style={friendStyles.identity}>
           <Label numberOfLines={1} style={friendStyles.name}>{friend.display_name}</Label>
-          <Label numberOfLines={1} style={[friendStyles.language, { color: c.muted, backgroundColor: c.background }]}>
-            {friend.target_language.toUpperCase()}
+          <Label numberOfLines={1} style={[friendStyles.title, { color: c.muted }]}>
+            {t('레벨 {level}', { level: currentLevel })} · {studyLanguage} · {title}
           </Label>
         </View>
-        <Label numberOfLines={1} style={[friendStyles.title, { color: c.muted }]}>{title}</Label>
-        <Label numberOfLines={1} style={friendStyles.level}>Lv. {currentLevel}</Label>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={t(friend.reacted_today ? '{name}님에게 오늘 응원 보냄' : '{name}님에게 응원 보내기', { name: friend.display_name })}
         disabled={disabled} accessibilityState={{ disabled, busy: sending }} onPress={() => void sendReaction()}
         style={({ pressed }) => [friendStyles.reactionButton, { opacity: pressed ? 0.6 : 1 }]}>
-        <View style={[friendStyles.reactionIcon, { backgroundColor: friend.reacted_today ? c.selected : c.control }]}>
+        <View style={[friendStyles.reactionIcon, { backgroundColor: friend.reacted_today ? c.control : c.selected }]}>
           {sending ? <ActivityIndicator size="small" color={c.muted} /> : friend.reacted_today
             ? <Icon name="check" size={17} color={c.muted} />
-            : <Label aria-hidden style={friendStyles.reactionEmoji}>{friendCheer.emoji}</Label>}
+            : <Label aria-hidden style={friendStyles.reactionText}>{t('응원하기')}</Label>}
         </View>
       </Pressable>
     </View>
@@ -152,20 +148,16 @@ function FriendRow({ friend, divider, onReactionComplete }: {
 }
 
 const friendStyles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  heading: { flexDirection: 'row', alignItems: 'baseline', flexShrink: 1, gap: 10 },
-  inviteButton: { width: 44, height: 44, flexShrink: 0, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  list: { paddingLeft: 12, paddingRight: 6, paddingVertical: 0, gap: 0 },
-  row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  info: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  identity: { flex: 1.55, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 },
-  name: { flexShrink: 1, fontSize: 14, lineHeight: 20, fontWeight: '700' },
-  language: { flexShrink: 0, borderRadius: 5, paddingHorizontal: 5, fontSize: 10, lineHeight: 16, fontWeight: '600' },
-  title: { flex: 1, minWidth: 0, fontSize: 12, lineHeight: 20 },
-  level: { minWidth: 36, textAlign: 'right', fontSize: 13, lineHeight: 20, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  reactionButton: { width: 44, height: 44, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
-  reactionIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  reactionEmoji: { fontSize: 17, lineHeight: 22 },
+  inviteButton: { minHeight: 48, borderRadius: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  list: { paddingHorizontal: 16, paddingVertical: 0, gap: 0 },
+  row: { minHeight: 67, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  info: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  identity: { flex: 1, minWidth: 0, gap: 2 },
+  name: { fontSize: 15, lineHeight: 21, fontWeight: '700' },
+  title: { fontSize: 12, lineHeight: 18 },
+  reactionButton: { maxWidth: '30%', height: 44, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  reactionIcon: { paddingHorizontal: 10, minHeight: 34, minWidth: 34, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  reactionText: { fontSize: 12, lineHeight: 18, fontWeight: '600', textAlign: 'center' },
   reactionFeedback: { paddingBottom: 9, paddingRight: 6 },
   feedback: { fontSize: 13, lineHeight: 20 },
 });

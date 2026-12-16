@@ -6,7 +6,6 @@ import type { SourceLanguage } from '../../../../packages/contracts';
 import { isExpoGo, supabase } from './supabase';
 import { translate } from './translation';
 
-const legacyReminderId = 'saymyday.practice-reminder';
 const channelId = 'saymyday.study-reminders';
 const preferenceKey = (userId: string) => `${channelId}.${userId}`;
 const tokenKey = (userId: string) => `${channelId}.token.${userId}`;
@@ -65,17 +64,9 @@ export async function syncPracticeReminders(userId: string, language: SourceLang
   if (token !== previous) await SecureStore.setItemAsync(tokenKey(userId), token);
 }
 
-export async function clearLegacyPracticeReminder() {
+export async function clearPracticeReminder(userId: string) {
   if (!nativeApp) return;
-  const notifications = await import('expo-notifications');
-  await notifications.cancelScheduledNotificationAsync(legacyReminderId);
-}
-
-export async function clearPracticeReminder(userId?: string) {
-  if (!nativeApp) return;
-  await clearLegacyPracticeReminder();
-  if (userId) await Promise.all([
+  await Promise.all([
     SecureStore.deleteItemAsync(preferenceKey(userId)), SecureStore.deleteItemAsync(tokenKey(userId)),
-    SecureStore.deleteItemAsync(`${legacyReminderId}.${userId}`),
   ]);
 }

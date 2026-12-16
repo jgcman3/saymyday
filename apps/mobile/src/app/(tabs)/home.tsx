@@ -1,8 +1,8 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState, BackHandler, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ActiveFriend, TodayLearningProgress } from '../../../../../packages/contracts';
-import { DailyExpressions } from '../../components/daily-expressions';
+import { useDailyExpressions } from '../../components/daily-expressions';
 import { DailyLearning } from '../../components/daily-learning';
 import { useHomeGuideAnchors } from '../../components/first-home-guide';
 import { HomeFriendCheerSpace, useHomeFriendCheer } from '../../components/home-friend-cheer';
@@ -18,9 +18,11 @@ import { requestCreationRecording } from '../../lib/creation-input';
 import { hiddenHomeChromeProps, hiddenHomeChromeStyle, useHomeFocusMode } from '../../lib/home-focus-mode';
 import { translateMilestone } from '../../lib/translation';
 import { useReviewCompletion, useReviewSession } from '../../lib/review-session';
+import { todayReviewCounts } from '../../lib/study-library';
+import { studyWidgetAvailable, updateStudyWidget } from '../../lib/study-widget';
 import { supabase } from '../../lib/supabase';
 import { Button, Label, Screen, styles, usePalette } from '../../components/ui';
-import { goalProgress, streakProgress, streakTitleProgress } from '../../../../../packages/domain/progress';
+import { dailyLearningProgress, goalProgress, streakProgress, streakTitleProgress } from '../../../../../packages/domain/progress';
 
 export default function Home() {
   const { profile, today } = useApp();
@@ -98,7 +100,7 @@ function HomeReview({ today, includePracticed, learning, refreshLearning, friend
   today: string; includePracticed: boolean; learning: Learning; refreshLearning(): Promise<void>; friends: ActiveFriend[];
   footer: ReactNode;
 }) {
-  const { cardById, catalog, getPracticeQueue, daily, peak, error } = useApp();
+  const { cardById, catalog, history, getPracticeQueue, daily, peak, error, profile } = useApp();
   const guide = useHomeGuideAnchors();
   const { focused, setFocused } = useHomeFocusMode();
   const { language, t } = useAppLanguage();
@@ -113,13 +115,18 @@ function HomeReview({ today, includePracticed, learning, refreshLearning, friend
     return due.length ? due : replayQueue();
   }, cardById, { additions: dueQueue, replayQueue });
   const ordinal = useReviewCompletion(session.completedSessionId, true, refreshLearning);
-  const homeReviewed = Boolean(session.completedSessionId || (learning && learning !== 'unavailable' && learning.home_reviewed));
+  const [expanded, setExpanded] = useState<'learning' | 'expressions' | null>(null);
+  const expressions = useDailyExpressions(expanded === 'expressions', refreshLearning);
+  const review = useMemo(() => todayReviewCounts(catalog, history), [catalog, history]);
   const { currentCard: id, restart } = session;
   const canReplay = !id && catalog.canReplay;
   useLayoutEffect(() => {
     if (!id && focused) setFocused(false);
   }, [focused, id, setFocused]);
-  useFocusEffect(useCallback(() => () => setFocused(false), [setFocused]));
+  useFocusEffect(useCallback(() => () => {
+    setFocused(false);
+    setExpanded(null);
+  }, [setFocused]));
   useFocusEffect(useCallback(() => {
     if (!focused || Platform.OS !== 'android') return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -134,15 +141,29 @@ function HomeReview({ today, includePracticed, learning, refreshLearning, friend
     if (canReplay) restart();
   }, [canReplay, restart, resumeReview]));
   const streak = useMemo(() => streakProgress(daily.map(day => day.day), today), [daily, today]);
+  const streakDays = streak.current;
+  // A resumed queue only contains outstanding cards. Keep its counter on the day's scale.
+  const position = session.cardPosition;
+  const dayPosition = position && position.total < review.total
+    ? { current: review.total - position.total + position.current, total: review.total }
+    : position;
+  const sceneIndex = (dayPosition?.current ?? 1) - 1;
+  const widgetSentence = id ? cardById.get(id)?.source : session.sentences ? t('오늘의 문장을 마쳤어요.') : undefined;
+  const timezone = profile?.timezone;
+  useEffect(() => {
+    if (!studyWidgetAvailable || !timezone) return;
+    void updateStudyWidget(streakDays, language, widgetSentence
+      ? { sentence: widgetSentence, today, timezone, sceneIndex } : undefined).catch(() => {});
+  }, [language, sceneIndex, streakDays, timezone, today, widgetSentence]);
   const { currentTitle } = streakTitleProgress(streak.longest);
   const { currentLevel, levels } = goalProgress(catalog.groups.remembered.length, peak);
   const earnedLevel = levels[currentLevel - 1];
   const levelTitle = translateMilestone(language, earnedLevel.title);
   const hiddenProps = focused ? hiddenHomeChromeProps : undefined;
   const hiddenStyle = focused && hiddenHomeChromeStyle;
-  const header = <View style={[homeLayout.header, { paddingTop: Math.max(28, top + 12) }]}>
+  const header = <View style={[homeLayout.header, { paddingTop: Math.max(28, top + 8) }]}>
     <View style={homeLayout.brand}>
-      <BrandMark size={26} />
+      <BrandMark size={34} />
       <Label style={homeLayout.brandName}>SayMyDay</Label>
     </View>
     <View style={homeLayout.progress}>
@@ -159,13 +180,30 @@ function HomeReview({ today, includePracticed, learning, refreshLearning, friend
       {id && <FocusStudyButton focused={focused} onPress={() => setFocused(!focused)} />}
     </View>
   </View>;
-  const dailyCards = <View {...hiddenProps} style={[homeLayout.dailyRow, hiddenStyle]}>
-    <View style={homeLayout.dailyColumn} ref={guide?.learning} collapsable={guide ? false : undefined} onLayout={guide?.onLayoutChange}>
-      <DailyLearning progress={learning} homeReviewed={homeReviewed} friends={friends} onOpenFriends={() => router.push('/friends')} />
+  const completion = learning && learning !== 'unavailable'
+    ? dailyLearningProgress(learning.registered, review) : undefined;
+  const percentage = completion?.percentage;
+  const dailyCards = <View {...hiddenProps} style={hiddenStyle}>
+    <View style={homeLayout.dailyRow}>
+      <View style={homeLayout.dailyColumn} ref={guide?.learning} collapsable={guide ? false : undefined} onLayout={guide?.onLayoutChange}>
+        <DailyToggle title={t('오늘의 학습')} percentage={percentage} expanded={expanded === 'learning'}
+          onToggle={() => setExpanded(value => value === 'learning' ? null : 'learning')} />
+      </View>
+      <View style={homeLayout.dailyColumn} ref={guide?.expressions} collapsable={guide ? false : undefined} onLayout={guide?.onLayoutChange}>
+        <DailyToggle title={t('오늘의 표현')} onRefresh={expressions.showNext} expanded={expanded === 'expressions'}
+          onToggle={() => setExpanded(value => value === 'expressions' ? null : 'expressions')} />
+      </View>
     </View>
-    <View style={homeLayout.dailyColumn} ref={guide?.expressions} collapsable={guide ? false : undefined} onLayout={guide?.onLayoutChange}>
-      <DailyExpressions key={today} onSaved={refreshLearning} />
-    </View>
+    {expanded && <View style={{ marginTop: 10 }}>
+      {expanded === 'learning'
+        ? <DailyLearning completion={completion} unavailable={learning === 'unavailable'} friends={friends} onOpenFriends={() => router.push('/friends')} />
+        : expressions.details}
+    </View>}
+    {id && <View accessibilityRole="progressbar" accessibilityLabel={t('오늘의 학습 진행률')}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}
+      style={{ height: 4, borderRadius: 2, backgroundColor: c.home.learningProgress.track, marginTop: expanded ? 16 : 32 }}>
+      <View style={{ height: 4, borderRadius: 2, width: `${percentage ?? 0}%`, backgroundColor: c.home.learningProgress.fill }} />
+    </View>}
   </View>;
   const screenProps = { footer, topPadding: styles.screen.gap };
   let content: ReactNode;
@@ -181,8 +219,8 @@ function HomeReview({ today, includePracticed, learning, refreshLearning, friend
       {!!error && <Label accessibilityRole="alert">{t(error)}</Label>}
     </Screen>;
   } else if (id) {
-    content = <PracticeCard {...screenProps} key={session.cardKey} id={id} mode="review" title={t('오늘의 문장')}
-      header={dailyCards} position={session.cardPosition} onPrevious={session.previousCard} onComplete={session.assess} />;
+    content = <PracticeCard {...screenProps} key={session.cardKey} id={id} mode="review" focused={focused} title={t('오늘의 문장')}
+      header={dailyCards} position={dayPosition} onPrevious={session.previousCard} onComplete={session.assess} />;
   } else if (session.sentences) {
     content = <ReviewComplete {...screenProps} header={dailyCards} title={t('오늘의 문장을 마쳤어요.')} ordinal={ordinal} sentences={session.sentences}
       successes={session.successes} failures={session.failures} mistakes={session.mistakes} acceptedAlternatives={session.acceptedAlternatives} onPrevious={session.previousCard}
@@ -196,6 +234,28 @@ function HomeReview({ today, includePracticed, learning, refreshLearning, friend
   return <View style={{ flex: 1, backgroundColor: c.background }}>
     {header}
     {content}
+  </View>;
+}
+
+function DailyToggle({ title, percentage, expanded, onToggle, onRefresh }: {
+  title: string; percentage?: number; expanded: boolean; onToggle(): void; onRefresh?(): void;
+}) {
+  const { t } = useAppLanguage();
+  const { card, home: { daily, header } } = usePalette();
+  const compact = useWindowDimensions().width < 360;
+  return <View style={[homeLayout.summary, { backgroundColor: daily.surface }]}>
+    <Pressable accessibilityRole="button" aria-expanded={expanded} onPress={onToggle}
+      style={({ pressed }) => [homeLayout.toggle, compact && { paddingHorizontal: 8, gap: 3 }, { opacity: pressed ? 0.65 : 1 }]}>
+      <Label style={[homeLayout.dailyTitle, compact && { fontSize: 12 }, { color: daily.ink, marginEnd: onRefresh ? 36 : 0 }]}>{title}</Label>
+      {percentage !== undefined && <Label style={[homeLayout.percentage, { color: header.icon }]}>{percentage}%</Label>}
+      <View style={{ transform: [{ rotate: expanded ? '-90deg' : '90deg' }] }}>
+        <Icon name="chevron" size={13} color={daily.muted} />
+      </View>
+    </Pressable>
+    {onRefresh && <Pressable accessibilityRole="button" accessibilityLabel={t('다른 추천 표현 보기')}
+      onPress={onRefresh} hitSlop={4} style={({ pressed }) => [homeLayout.refresh, compact && { end: 26 }, { backgroundColor: card, opacity: pressed ? 0.65 : 1 }]}>
+      <Icon name="retry" size={16} color={daily.muted} />
+    </Pressable>}
   </View>;
 }
 
@@ -219,18 +279,23 @@ function FocusStudyButton({ focused, onPress }: { focused: boolean; onPress(): v
 }
 
 const homeLayout = StyleSheet.create({
-  focusAction: { alignSelf: 'flex-end', minWidth: 44, minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
+  focusAction: { alignSelf: 'flex-end', minWidth: 44, minHeight: 44, justifyContent: 'center', paddingHorizontal: 2 },
   focusContent: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  focusExitContent: { justifyContent: 'center', paddingHorizontal: 6 },
+  focusExitContent: { justifyContent: 'center', paddingHorizontal: 2 },
   header: { width: '100%', maxWidth: styles.screen.maxWidth, alignSelf: 'center', paddingHorizontal: styles.screen.padding,
     flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  brandName: { fontSize: 18, lineHeight: 24, fontWeight: '700', letterSpacing: -0.4 },
+  brandName: { fontSize: 17, lineHeight: 24, fontWeight: '700', letterSpacing: -0.8 },
   progress: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto', maxWidth: '100%' },
   progressInfo: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   goal: { minWidth: 44, minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    gap: 4, paddingHorizontal: 6 },
+    gap: 4, paddingHorizontal: 2 },
   headerText: { flexShrink: 1, fontSize: 12, lineHeight: 16, fontWeight: '600' },
-  dailyRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  dailyRow: { flexDirection: 'row', gap: 10 },
+  summary: { flexGrow: 1, borderRadius: 18, justifyContent: 'center' },
+  toggle: { flexGrow: 1, minHeight: 48, flexDirection: 'row', gap: 5, alignItems: 'center', paddingVertical: 7, paddingHorizontal: 12 },
+  dailyTitle: { flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: '700', lineHeight: 19, letterSpacing: -0.35 },
+  percentage: { fontSize: 12, fontWeight: '700', lineHeight: 18, fontVariant: ['tabular-nums'] },
+  refresh: { position: 'absolute', end: 33, width: 30, height: 30, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   dailyColumn: { flex: 1, minWidth: 0 },
 });

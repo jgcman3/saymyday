@@ -2,7 +2,8 @@
   "version": "5",
   "specifiers": {
     "npm:@supabase/supabase-js@2.120.0": "2.120.0",
-    "npm:@types/ws@8.18.1": "8.18.1"
+    "npm:@types/ws@8.18.1": "8.18.1",
+    "npm:ws@8.23.1": "8.23.1"
   },
   "npm": {
     "@supabase/auth-js@2.120.0": {
@@ -70,6 +71,9 @@
     },
     "undici-types@8.9.0": {
       "integrity": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="
+    },
+    "ws@8.23.1": {
+      "integrity": "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="
     }
   },
   "workspace": {

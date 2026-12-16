@@ -17,7 +17,7 @@ export function StudySummary({ streak, practicedToday, streakTitle, compact = fa
   const streakText = t('연속 {days}일', { days });
   const description = [streakText, !compact && !practicedToday && t('도전'), streakTitle && translateMilestone(language, streakTitle.name)].filter(Boolean).join(', ');
   const indicator = <View accessible={!onStreakPress} accessibilityLabel={!onStreakPress ? description : undefined}
-    style={[{ flexDirection: 'row', alignItems: 'center', gap: compact ? 3 : 6 }, compact && { paddingHorizontal: 6 }]}>
+    style={[{ flexDirection: 'row', alignItems: 'center', gap: compact ? 3 : 6 }, compact && { paddingHorizontal: 2 }]}>
     {streakTitle && !compact ? <StreakOrnament days={streakTitle.days} /> :
       <Icon name="flame" size={compact ? 15 : 18} color={compact ? c.home.header.icon : practicedToday ? c.ink : c.muted} />}
     <Label style={{ flexShrink: compact ? 1 : undefined, fontSize: compact ? 12 : 14, lineHeight: compact ? 15 : 24,

@@ -2,22 +2,17 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { router, useRootNavigationState } from 'expo-router';
 import type { NotificationResponse } from 'expo-notifications';
-import { streakProgress } from '../../../../packages/domain/progress';
-import { clearLegacyPracticeReminder, practiceRemindersSupported, syncPracticeReminders } from '../lib/practice-reminder';
+import { practiceRemindersSupported, syncPracticeReminders } from '../lib/practice-reminder';
 import { useAppLanguage } from '../lib/app-language';
 import { useApp } from '../lib/state';
 import { studyWidgetAvailable, updateStudyWidget } from '../lib/study-widget';
 
 export function DeviceLearningTools() {
-  const { catalog, daily, profile, ready, session, today } = useApp();
+  const { profile, ready, session } = useApp();
   const { language } = useAppLanguage();
   const navigation = useRootNavigationState();
   const userId = profile?.id === session?.user.id ? profile?.id : undefined;
   const canOpenReminder = !!profile && !!userId && profile.starter_step == null && !profile.onboarding_welcome_pending && !profile.account_deletion_requested_at;
-
-  useEffect(() => {
-    void clearLegacyPracticeReminder().catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (!ready || !userId || !practiceRemindersSupported) return;
@@ -55,11 +50,8 @@ export function DeviceLearningTools() {
   }, [canOpenReminder, navigation?.key, ready, userId]);
 
   useEffect(() => {
-    if (!ready || !studyWidgetAvailable) return;
-    const days = canOpenReminder ? streakProgress(daily.map(day => day.day), today).current : 0;
-    const review = canOpenReminder ? { today, timezone: profile.timezone, sentences: catalog.groups.all
-      .filter(item => item.scheduled || item.group === '1-day').map(item => item.card.source) } : undefined;
-    void updateStudyWidget(days, language, review).catch(() => {});
-  }, [canOpenReminder, catalog, daily, language, profile, ready, today]);
+    // Home owns the live queue. Clear its private sentence when the account is no longer active.
+    if (ready && !canOpenReminder && studyWidgetAvailable) void updateStudyWidget(0, language).catch(() => {});
+  }, [canOpenReminder, language, ready]);
   return null;
 }

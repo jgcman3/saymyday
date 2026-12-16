@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(19);
 
 insert into auth.users(id,email) values
  ('11111111-1111-4111-8111-111111111111','translation-owner@test.invalid'),
@@ -17,6 +17,11 @@ insert into public.translation_previews(id,user_id,source,answer,alternatives,ta
   'Could I have a coffee, please?',array['Can I get a coffee, please?', 'I would like a cup of coffee, please.'],'en'),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','11111111-1111-4111-8111-111111111111','좋은 아침이에요.',
   'Good morning!',array['Morning!'],'en');
+update public.translation_previews set choice_usage =
+  '[{"tone":"정중한 주문"},{"tone":"가벼운 주문"},{"tone":"차분한 주문","description":"원하는 메뉴를 말해요."}]'
+  where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+update public.translation_previews set choice_usage = '[{"tone":"아침 인사"},{"tone":"짧은 인사"}]'
+  where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 insert into public.translation_previews(id,user_id,source,answer,target_language,expires_at) values
  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','11111111-1111-4111-8111-111111111111','안녕하세요.',
   'Hello!','en',now() - interval '1 minute');
@@ -32,6 +37,8 @@ select throws_ok($$select public.save_card('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
 select lives_ok($$select public.save_card('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',2)$$,
   'save the third choice');
 select is((select answer from public.card_variants),'I would like a cup of coffee, please.','the card contains the selected answer');
+select is((select answer_usage from public.card_variants),
+  '{"tone":"차분한 주문","description":"원하는 메뉴를 말해요."}'::jsonb,'only the chosen explanation is saved');
 select is((select count(*)::int from public.card_variants),1,'saving a preview creates one card');
 select is((select registered from public.today_registration_status()),1,'only the selected card counts towards the quota');
 select is(public.save_card('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',2),
@@ -53,6 +60,8 @@ select results_eq(
   'retain the source and language and save the trimmed edit as the answer');
 select is(public.save_card('cccccccc-cccc-4ccc-8ccc-cccccccccccc','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',1,'Good morning, everyone!'),
   (select id from public.card_variants where answer = 'Good morning, everyone!'),'retrying the edited save returns the same card');
+select is((select answer_usage from public.card_variants where answer = 'Good morning, everyone!'),
+  null::jsonb,'editing the answer drops the explanation of the original suggestion');
 select is((select registered from public.today_registration_status()),2,'the edited answer uses one registration');
 select throws_ok($$select public.save_card('cccccccc-cccc-4ccc-8ccc-cccccccccccc',gen_random_uuid(),0,'Morning, everyone!')$$,
   'P0002',null,'a used preview cannot save another edited answer');

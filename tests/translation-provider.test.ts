@@ -49,3 +49,32 @@ it('returns clarification instead of an answer when context is missing', async (
   vi.stubGlobal('fetch', async () => Response.json({ choices: [{ message: { content: JSON.stringify({ answers: [], note: '어떤 의미인지 알려 주세요.', needsClarification: true }) } }] }));
   expect(await translate(config, '그거', 'ko', 'en')).toEqual({ clarification: '어떤 의미인지 알려 주세요.' });
 });
+
+it('keeps the right usage guidance when invalid and duplicate options are removed in a single request', async () => {
+  const answers = [
+    { text: 'ここに座ってもいいですか？', tone: '다른 언어' },
+    { text: ' Can I sit here? ', tone: ' 편한 질문 ', description: '옆자리가 비었는지 가볍게 물어요.' },
+    { text: 'CAN I SIT HERE!', tone: '중복' },
+    { text: 'Would you mind if I sat here?', tone: '조심스러운 질문', description: '상대방이 불편하지 않을지 먼저 살펴요.' },
+    { text: 'Is it okay if I sit here?', tone: 123, description: 'x'.repeat(201) },
+    { text: 'May I sit here?', tone: '격식 있는 질문' },
+  ];
+  const fetch = vi.fn(async (_url: string, init: RequestInit) => {
+    const { messages } = JSON.parse(init.body as string);
+    expect(messages[0].content).toContain('native speaker');
+    expect(messages[0].content).toContain('own language (ko)');
+    return Response.json({ choices: [{ message: { content: JSON.stringify({ answers, note: '', needsClarification: false }) } }] });
+  });
+  vi.stubGlobal('fetch', fetch);
+  expect(await translate(config, '여기 앉아도 될까요?', 'ko', 'en')).toEqual({
+    answer: 'Can I sit here?',
+    alternatives: ['Would you mind if I sat here?', 'Is it okay if I sit here?'],
+    usage: [
+      { tone: '편한 질문', description: '옆자리가 비었는지 가볍게 물어요.' },
+      { tone: '조심스러운 질문', description: '상대방이 불편하지 않을지 먼저 살펴요.' },
+      { tone: '', description: '' },
+    ],
+    note: '',
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

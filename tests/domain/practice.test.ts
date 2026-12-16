@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
-import { assessReviewCard, classifyCards, practiceQueue, repeatPreviousCard, restartReview, reviewNoteCards, reviewStageLabel, startReview, syncReview, todayReplayQueue } from '../../packages/domain/practice';
+import { assessReviewCard, classifyCard, indexStudyEvents, practiceQueue, repeatPreviousCard, restartReview, reviewNoteCards, reviewStageLabel, startReview, syncReview, todayReplayQueue } from '../../packages/domain/practice';
+import type { StudyEvent } from '../../packages/domain';
+
+function classifyCards<T extends Parameters<typeof classifyCard>[0]>(cards: readonly T[], events: readonly (StudyEvent & { card_id: string })[], today: string) {
+  const byCard = indexStudyEvents(events);
+  return cards.map(card => classifyCard(card, byCard.get(card.id) ?? [], today));
+}
+
 const cards = ['new', 'daily', 'three', 'seven', 'fourteen', 'remembered', 'three-later', 'three-practiced']
   .map(id => ({ id, created_day: '2026-11-01' }));
 const scheduled = ['2026-11-01', '2026-11-03', '2026-11-07', '2026-11-14'];

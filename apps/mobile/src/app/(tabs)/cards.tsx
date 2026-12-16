@@ -1,21 +1,22 @@
+import { AnswerUsage } from '../../components/sentence-answer';
 import { CardHistory } from '../../components/card-history';
-import { AnswerToggle } from '../../components/sentence-answer';
 import { Icon } from '../../components/icon';
 import { memo, useCallback, useContext, useDeferredValue, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { FlatList, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View, type KeyDownEvent, type ListRenderItem } from 'react-native';
+import { SectionList, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View, type KeyDownEvent, type ListRenderItem } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomMenuInsetContext } from '../../lib/bottom-menu-layout';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import type { Card, StoredStudyEvent } from '../../../../../packages/contracts';
 import { useAppLanguage } from '../../lib/app-language';
 import { useApp } from '../../lib/state';
-import { exposeCardAnswer, supabase } from '../../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import { emptyStudyHistory } from '../../lib/study-library';
 import { fitSentenceFontSize, Label, Panel, sentenceTypography, styles, usePalette } from '../../components/ui';
 import { rememberedReviewDays, reviewDays } from '../../../../../packages/domain';
 import { groupNames, type ClassifiedCard } from '../../../../../packages/domain/practice';
 
-const filters = ['all', '1-day', '3-day', '7-day', '14-day', 'remembered'] as const;
+const stages = ['1-day', '3-day', '7-day', '14-day', 'remembered'] as const;
+const filters = ['all', ...stages] as const;
 const reviewGroupDays = {
   '3-day': reviewDays[1],
   '7-day': reviewDays[2],
@@ -27,7 +28,7 @@ const sentenceKey = (item: SentenceItem) => item.card.id;
 const SentenceSeparator = () => <View style={{ height: 8 }} />;
 
 export default function Cards() {
-  const { catalog, history, today, refresh } = useApp(); const c = usePalette();
+  const { catalog, history, today, refresh, markAnswerSeen } = useApp(); const c = usePalette();
   const { t } = useAppLanguage();
   const insets = useSafeAreaInsets();
   const menuInset = useContext(BottomMenuInsetContext);
@@ -47,6 +48,16 @@ export default function Cards() {
   const filtered = useMemo(() => normalizedQuery
     ? selected.filter(({ card }) => `${card.source}\n${card.answer}`.toLocaleLowerCase().includes(normalizedQuery))
     : selected, [normalizedQuery, selected]);
+  const sections = useMemo(() => {
+    if (!filtered.length) return [];
+    if (group !== 'all') return [{ key: group, data: filtered }];
+    const matches = normalizedQuery ? new Set(filtered) : undefined;
+    return stages.flatMap(key => {
+      const items = catalog.groups[key];
+      const data = matches ? items.filter(item => matches.has(item)) : items;
+      return data.length ? [{ key, data }] : [];
+    });
+  }, [catalog, group, filtered, normalizedQuery]);
   const groupDescription = group === 'all' ? t('모든 복습 단계')
     : group === '1-day' ? t('매일 홈에 나와요')
     : group === 'remembered' ? t('{days}일마다 복습해요', { days: rememberedReviewDays })
@@ -71,13 +82,14 @@ export default function Cards() {
   }, [movingCard, refresh, t]);
 
   const setAnswerVisible = useCallback((cardId: string, visible: boolean) => {
+    if (visible) markAnswerSeen(cardId);
     setShownAnswers(previous => {
       const ids = new Set(previous?.day === today ? previous.ids : undefined);
       if (visible) ids.add(cardId);
       else ids.delete(cardId);
       return { day: today, ids };
     });
-  }, [today]);
+  }, [markAnswerSeen, today]);
 
   const renderItem = useCallback<ListRenderItem<SentenceItem>>(({ item: { card, group } }) => (
     <SentenceListCard card={card} history={history.get(card.id) ?? emptyStudyHistory} textLayoutKey={textLayoutKey}
@@ -96,12 +108,25 @@ export default function Cards() {
   }
 
   return <View style={{ flex: 1, backgroundColor: c.background }}>
-    <View style={[styles.screen, { flexGrow: 0, gap: 12, paddingTop: Math.max(28, insets.top + 12), paddingBottom: 12 }]}>
-      <TextInput accessibilityLabel={t('문장 검색')} placeholder={t('내 문장 검색')} placeholderTextColor={c.muted}
-        value={query} onChangeText={setQuery}
-        style={{ paddingHorizontal: 16, minHeight: 48, borderRadius: 14, fontSize: 15, color: c.ink, backgroundColor: c.control }} />
+    <View style={[styles.screen, { flexGrow: 0, gap: 8, paddingTop: Math.max(20, insets.top + 6), paddingBottom: 4 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Label accessibilityRole="header" style={[styles.title, { flexShrink: 1 }]}>{t('내 문장')}</Label>
+        <Label style={{ fontSize: 13, color: c.muted }}>{catalog.groups.all.length}</Label>
+        {!!selected.length && <Pressable accessibilityRole="button" accessibilityLabel={`${t(groupNames[group])}, ${t('연습하기')}`}
+          onPress={() => router.push({ pathname: '/practice', params: { group } })}
+          style={{ marginStart: 'auto', minHeight: 44, justifyContent: 'center' }}>
+          <Label style={{ backgroundColor: c.selected, borderRadius: 16, overflow: 'hidden', paddingHorizontal: 13, paddingVertical: 5,
+            fontSize: 13, lineHeight: 20, fontWeight: '700' }}>{t('연습하기')}</Label>
+        </Pressable>}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 15, backgroundColor: c.card, borderRadius: 16 }}>
+        <Icon name="search" size={17} color={c.muted} />
+        <TextInput accessibilityLabel={t('문장 검색')} placeholder={t('내 문장 검색')} placeholderTextColor={c.muted}
+          value={query} onChangeText={setQuery} clearButtonMode="while-editing"
+          style={{ flex: 1, minHeight: 44, fontSize: 15, color: c.ink }} />
+      </View>
       <ScrollView accessibilityRole="tablist" accessibilityLabel={t('복습 그룹')} horizontal showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ flexGrow: 1, gap: 4 }}>
+        contentContainerStyle={{ flexGrow: 1, gap: 6 }}>
         {filters.map((value, index) => {
           const active = group === value;
           const count = catalog.groups[value].length;
@@ -109,33 +134,30 @@ export default function Cards() {
             aria-selected={active} tabIndex={Platform.OS === 'web' && !active ? -1 : 0}
             ref={node => { if (node) tabRefs.current.set(value, node); else tabRefs.current.delete(value); }}
             onPress={() => selectGroup(value)} onKeyDown={event => handleTabKey(event, index)}
-            style={({ pressed }) => ({ flexGrow: 1, flexShrink: 0, minWidth: 44, minHeight: 52, paddingHorizontal: 6,
-              alignItems: 'center', justifyContent: 'center', borderRadius: 14,
-              backgroundColor: active ? c.selected : 'transparent', opacity: pressed ? 0.65 : 1 })}>
-            <Label style={{ fontSize: 13, lineHeight: 19, fontWeight: active ? '700' : '500', color: active ? c.ink : c.muted }}>{t(value === '1-day' ? '매일' : groupNames[value])}</Label>
-            <Label style={{ color: c.muted, fontSize: 11, lineHeight: 15, fontVariant: ['tabular-nums'] }}>{count}</Label>
+            style={({ pressed }) => ({ flexGrow: 1, flexShrink: 0, minWidth: 44, minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}>
+            <Label style={{ fontSize: 13, lineHeight: 19, fontWeight: '600', color: active ? c.background : c.ink, textAlign: 'center',
+              borderRadius: 18, overflow: 'hidden', paddingHorizontal: 13, paddingVertical: 8, backgroundColor: active ? c.ink : c.card }}>
+              {t(value === '1-day' ? '매일' : groupNames[value])}
+            </Label>
           </Pressable>;
         })}
       </ScrollView>
       {!!moveMessage && <Label accessibilityLiveRegion="polite" style={styles.subtitle}>{moveMessage}</Label>}
     </View>
-    <FlatList key={group} data={filtered} renderItem={renderItem} keyExtractor={sentenceKey} ItemSeparatorComponent={SentenceSeparator}
+    <SectionList key={group} sections={sections} stickySectionHeadersEnabled={false}
+      renderSectionHeader={({ section }) => group === 'all' ? <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 9 }}>
+        <Label style={{ color: c.muted, fontSize: 13, lineHeight: 18, fontWeight: '600' }}>{t(section.key === '1-day' ? '매일' : groupNames[section.key])}</Label>
+        <Label style={{ color: c.muted, fontSize: 13, lineHeight: 18 }}>{section.data.length}</Label>
+      </View> : null}
+      renderItem={renderItem} keyExtractor={sentenceKey} ItemSeparatorComponent={SentenceSeparator}
       role="tabpanel" aria-labelledby={`sentence-tab-${group}`} style={{ flex: 1 }}
       contentContainerStyle={[styles.screen, { gap: 0, paddingTop: 0, paddingBottom: 16 + menuInset }]}
       keyboardShouldPersistTaps="handled" initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
-      ListHeaderComponent={
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, minHeight: 44 }}>
-        <Label numberOfLines={1} style={{ maxWidth: '100%', fontSize: 12, color: c.muted }}>
-          <Label style={{ fontSize: 12, fontWeight: '600' }}>
-            {normalizedQuery ? t('검색 결과 {count}문장', { count: filtered.length }) : `${t(groupNames[group])} ${t('{count}문장', { count: selected.length })}`}
-          </Label>
+      ListHeaderComponent={group !== 'all' || !!normalizedQuery ?
+        <Label style={{ fontSize: 12, lineHeight: 18, marginVertical: 8, color: c.muted }}>
+          {normalizedQuery ? t('검색 결과 {count}문장', { count: filtered.length }) : `${t(groupNames[group])} ${t('{count}문장', { count: selected.length })}`}
           {` · ${groupDescription}`}
-        </Label>
-        {!!selected.length && <Pressable accessibilityRole="button" accessibilityLabel={`${t(groupNames[group])}, ${t('연습하기')}`} onPress={() => router.push({ pathname: '/practice', params: { group } })} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginStart: 'auto', paddingHorizontal: 4 }}>
-          <Label style={{ fontSize: 13, fontWeight: '600' }}>{t('연습하기')}</Label><Icon name="arrow" size={16} color={c.ink} />
-        </Pressable>}
-      </View>
-      }
+        </Label> : undefined}
       ListEmptyComponent={<Label style={styles.subtitle}>{t(normalizedQuery ? '일치하는 문장이 없어요.' : catalog.groups.all.length ? '이 그룹에는 아직 문장이 없어요.' : '아직 저장된 문장이 없어요.')}</Label>} />
   </View>;
 }
@@ -146,50 +168,45 @@ const SentenceListCard = memo(function SentenceListCard({ card, history, textLay
 }) {
   const c = usePalette();
   const { t } = useAppLanguage();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const pending = useRef(false);
-  async function toggleAnswer() {
-    if (pending.current) return;
-    if (answerVisible) { onAnswerVisibilityChange(card.id, false); return; }
-    pending.current = true;
-    setBusy(true); setMessage('');
-    try {
-      await exposeCardAnswer(card.id);
-      onAnswerVisibilityChange(card.id, true);
-    } catch { setMessage(t('연결을 확인하고 다시 눌러 주세요.')); }
-    finally { pending.current = false; setBusy(false); }
-  }
+  const [details, setDetails] = useState(false);
 
   const sentence = answerVisible ? card.answer : card.source;
-  return <Panel style={{ paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, gap: 4,
-    backgroundColor: answerVisible ? c.selected : c.card }}>
-    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-      <View style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' }}>
-        <ListSentence key={`${textLayoutKey}:${sentence}`} text={sentence} language={answerVisible ? card.target_language : undefined} />
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${card.source}, ${t('문장 삭제')}`}
-        onPress={() => router.push({ pathname: '/delete-cards', params: { id: card.id } })}
-        style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon name="trash" color={c.muted} size={16} />
+  return <Panel style={{ paddingHorizontal: 16, paddingVertical: 9, borderRadius: 17, gap: 4,
+    backgroundColor: answerVisible ? c.home.deck.stage : c.card }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${sentence}, ${t(answerVisible ? '원문 보기' : '정답 보기')}`}
+        accessibilityState={{ expanded: answerVisible }} onPress={() => onAnswerVisibilityChange(card.id, !answerVisible)}
+        style={{ flex: 1, flexDirection: 'row', minHeight: 44, alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <ListSentence key={`${textLayoutKey}:${sentence}`} text={sentence} language={answerVisible ? card.target_language : undefined} />
+        </View>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('문장 관리')} accessibilityState={{ expanded: details }}
+        onPress={() => setDetails(value => !value)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 31, height: 31, borderRadius: 16, backgroundColor: answerVisible ? c.card : c.control,
+          justifyContent: 'center', alignItems: 'center', transform: [{ rotate: details ? '90deg' : '0deg' }] }}>
+          <Icon name="chevron" color={c.ink} size={15} />
+        </View>
       </Pressable>
     </View>
-    {!!message && <Label accessibilityRole="alert" style={styles.subtitle}>{message}</Label>}
-    {onMoveToDaily && <Pressable accessibilityRole="button" accessibilityLabel={`${card.source}, ${t('매일로 이동')}`}
-      disabled={movingCard !== null} onPress={() => void onMoveToDaily(card.id)}
-      style={({ pressed }) => ({ minHeight: 44, alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 6,
-        paddingHorizontal: 6, opacity: pressed || movingCard ? 0.5 : 1 })}>
-      <Icon name="retry" size={16} color={c.ink} />
-      <Label style={{ fontSize: 13, fontWeight: '600' }}>{t(movingCard === card.id ? '이동 중…' : '매일로 이동')}</Label>
-    </Pressable>}
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-      <View style={{ flex: 1, minWidth: 0, alignSelf: 'stretch', justifyContent: 'center' }}>
-        <CardHistory events={history} />
+    {details && <>
+      {card.answer_usage && <AnswerUsage usage={card.answer_usage} compact />}
+      <CardHistory events={history} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+        {onMoveToDaily && <Pressable accessibilityRole="button" accessibilityLabel={`${card.source}, ${t('매일로 이동')}`}
+          disabled={movingCard !== null} onPress={() => void onMoveToDaily(card.id)}
+          style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, opacity: pressed || movingCard ? 0.5 : 1 })}>
+          <Icon name="retry" size={16} color={c.ink} />
+          <Label style={{ fontSize: 13, fontWeight: '600' }}>{t(movingCard === card.id ? '이동 중…' : '매일로 이동')}</Label>
+        </Pressable>}
+        <Pressable accessibilityRole="button" accessibilityLabel={`${card.source}, ${t('문장 삭제')}`}
+          onPress={() => router.push({ pathname: '/delete-cards', params: { id: card.id } })}
+          style={{ marginStart: 'auto', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Icon name="trash" color={c.reviewButton.failure.ink} size={16} />
+          <Label style={{ fontSize: 13, color: c.reviewButton.failure.ink }}>{t('문장 삭제')}</Label>
+        </Pressable>
       </View>
-      <View style={{ maxWidth: '60%' }}>
-        <AnswerToggle compact expanded={answerVisible} expandedLabel={t('원문 보기')} disabled={busy} pending={busy} onPress={() => void toggleAnswer()} />
-      </View>
-    </View>
+    </>}
   </Panel>;
 });
 

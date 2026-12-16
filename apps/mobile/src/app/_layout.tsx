@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { AchievementCelebration } from '../components/achievement-celebration';
 import { DeviceLearningTools } from '../components/device-learning-tools';
 import { LaunchScreen } from '../components/launch-screen';
+import { WelcomeMusic } from '../components/welcome-music';
 import { AppLanguageProvider, useAppLanguage } from '../lib/app-language';
 import { StateProvider } from '../lib/state';
 import { usePalette } from '../components/ui';
@@ -24,6 +25,7 @@ function AppRoutes() {
   }, []);
 
   return <View style={{ flex: 1 }}>
+    <WelcomeMusic launching={showLaunch} />
     <DeviceLearningTools />
     <View style={{ flex: 1 }} aria-hidden={showLaunch} accessibilityElementsHidden={showLaunch}
       importantForAccessibility={showLaunch ? 'no-hide-descendants' : 'auto'}>
@@ -31,6 +33,7 @@ function AppRoutes() {
         headerTintColor: c.ink, headerShadowVisible: false, contentStyle: { backgroundColor: c.background } }}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="account" options={{ title: t('계정 관리') }} />
         <Stack.Screen name="learning-guide" options={{ title: t('학습 가이드') }} />
         <Stack.Screen name="review-guide" options={{ title: t('복습 단계 가이드') }} />
         <Stack.Screen name="goals" options={{ title: t('목표 지도') }} />
